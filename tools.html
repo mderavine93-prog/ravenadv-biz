@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Free Business Financing Calculators &amp; Option Comparison Tools | Raven Advance</title>
+<meta name="description" content="Estimate commercial financing and MCA factor-rate costs and compare business funding structures side by side. Free interactive tools from Raven Advance, a commercial financing broker.">
+<link rel="canonical" href="https://ravenadv.biz/tools">
+<meta name="robots" content="index,follow">
+<meta name="theme-color" content="#0d1a12">
+<link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/site.css">
+<link rel="stylesheet" href="/assets/raven-chat.css">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Raven Advance">
+<meta property="og:title" content="Free Business Financing Calculators &amp; Option Comparison Tools | Raven Advance">
+<meta property="og:description" content="Estimate commercial financing and MCA factor-rate costs and compare business funding structures side by side. Built by Raven Advance, a commercial financing broker.">
+<meta property="og:url" content="https://ravenadv.biz/tools">
+<meta property="og:image" content="https://ravenadv.biz/assets/og-image.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Free Business Financing Calculators &amp; Option Comparison Tools | Raven Advance">
+<meta name="twitter:description" content="Estimate commercial financing and MCA factor-rate costs and compare business funding structures side by side.">
+<meta name="twitter:image" content="https://ravenadv.biz/assets/og-image.png">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://ravenadv.biz/"},{"@type":"ListItem","position":2,"name":"Financing Tools","item":"https://ravenadv.biz/tools"}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Raven Advance Commercial Financing Calculators & Option Comparison Hub","url":"https://ravenadv.biz/tools","applicationCategory":"FinanceApplication","operatingSystem":"Any","isAccessibleForFree":true,"description":"Interactive factor-rate cost calculator and commercial funding option comparison tool provided by Raven Advance, a U.S. commercial financing broker.","provider":{"@type":"Organization","name":"Raven Advance","url":"https://ravenadv.biz/","telephone":"+1-202-517-8731"}}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"How do you calculate total payback using a factor rate?","acceptedAnswer":{"@type":"Answer","text":"Multiply the funding amount by the factor rate. For example, a hypothetical $50,000 advance at a 1.25 factor rate equals $62,500 in total payback and $12,500 in total financing cost, before any separate provider fees disclosed in writing."}},{"@type":"Question","name":"Is a factor rate the same as an APR?","acceptedAnswer":{"@type":"Answer","text":"No. A factor rate is a fixed multiplier applied to the advance amount, whereas an annualized percentage reflects cost over a full year. Shorter repayment periods produce a higher annualized cost for the same factor rate. Always compare both total dollars repaid and periodic cash-flow impact."}},{"@type":"Question","name":"Are the numbers in these calculators a quote or offer of credit?","acceptedAnswer":{"@type":"Answer","text":"No. Every figure displayed in the calculator is an illustrative estimate based solely on the inputs you enter. Raven Advance is a commercial financing broker, not a lender, and actual rates, fees, and terms are set solely by third-party financing providers upon underwriting."}},{"@type":"Question","name":"How do I know which commercial financing structure fits my business?","acceptedAnswer":{"@type":"Answer","text":"Match the structure to how the capital will be used and how your business collects cash. Short-term working capital or lines of credit fit inventory and cash-flow timing; equipment financing fits machinery and vehicles; invoice factoring fits B2B receivables; and SBA or commercial real estate financing fits longer-term expansion or property."}},{"@type":"Question","name":"Does using these tools affect my credit score?","acceptedAnswer":{"@type":"Answer","text":"No. Both tools run entirely in your browser and do not collect your Social Security number, pull credit, or submit an application. If you later request a broker review, an advisor explains any underwriting steps before anything is submitted."}}]}</script>
+<style>
+.field select{width:100%;font:inherit;font-size:1rem;padding:12px 14px;border:1.5px solid var(--line);border-radius:10px;background:#fff;color:var(--ink)}
+.field select:focus{border-color:var(--green);outline:none;box-shadow:0 0 0 3px rgba(84,180,53,.18)}
+.tool-tabs{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}
+.tool-tabs a{text-decoration:none}
+.match-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-top:24px}
+@media (max-width:780px){.match-grid{grid-template-columns:1fr}}
+.match-card{background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:22px;display:flex;flex-direction:column;gap:10px;box-shadow:var(--shadow)}
+.match-card.strong{border-color:var(--green);box-shadow:0 12px 28px rgba(84,180,53,.12)}
+.match-card.possible{border-color:#c6d5b8}
+.match-card.less{opacity:.86;background:var(--mist)}
+.badge{display:inline-flex;align-self:flex-start;font-size:.78rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:4px 10px;border-radius:999px}
+.badge.strong{background:#e4f4db;color:var(--green-dark)}
+.badge.possible{background:#eef3e7;color:var(--pine)}
+.badge.less{background:#eceee9;color:var(--muted)}
+.match-card h3{font-family:var(--font-display);font-size:1.22rem;color:var(--pine)}
+.match-card p{font-size:.95rem;color:var(--muted)}
+.match-links{margin-top:auto;padding-top:8px;display:flex;flex-wrap:wrap;gap:12px;font-size:.92rem;font-weight:600}
+.selector-bar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;background:var(--mist);border:1px solid var(--line);border-radius:var(--radius);padding:24px}
+@media (max-width:820px){.selector-bar{grid-template-columns:1fr}}
+.selector-bar .field{margin-bottom:0}
+</style>
+</head>
+<body>
+<header class="site">
+ <div class="wrap nav">
+  <a class="brand" href="/" aria-label="Raven Advance home"><span class="mark"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M14 44c10-2 14-8 16-18 3 8 9 12 20 13-6 3-11 4-16 3 3 3 4 6 4 10-4-6-9-8-15-7-4 0-7 0-9-1z" fill="#a8d98a"/><circle cx="34" cy="24" r="2.4" fill="#fdf8ec"/></svg></span><span>Raven <b>Advance</b></span></a>
+  <button class="navtoggle" aria-label="Open menu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  <nav class="main" aria-label="Main">
+   <a href="/funding">Funding</a>
+   <a href="/cre">Real Estate</a>
+   <a href="/tools" aria-current="page">Tools</a>
+   <a href="/products">All Products</a>
+   <a href="/blog/">Blog</a>
+   <a href="/about">About</a>
+   <a href="/faq">FAQ</a>
+   <a class="phone" href="tel:+12025178731"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.13.96.36 1.9.7 2.8a2 2 0 0 1-.45 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.45c.9.34 1.84.57 2.8.7A2 2 0 0 1 22 16.9z"/></svg><span>(202) 517-8731</span></a>
+   <a class="btn small" href="https://app.omniphone.app/funding">Apply now</a>
+  </nav>
+ </div>
+</header>
+
+<main>
+<section class="pagehero">
+ <div class="wrap narrow">
+  <p class="eyebrow">Free interactive tools</p>
+  <h1>Run the numbers before you sign anything</h1>
+  <p class="lede">Model factor-rate payback and compare commercial financing structures in plain English. No login, no credit pull, and no obligation. Raven Advance is a commercial financing broker, not a lender.</p>
+  <div class="tool-tabs">
+   <a class="btn" href="#factor-calculator">Factor-Rate Cost Calculator</a>
+   <a class="btn outline" href="#option-comparison">Funding Option Comparison Tool</a>
+  </div>
+ </div>
+</section>
+
+<section class="block" id="factor-calculator">
+ <div class="wrap">
+  <div class="head">
+   <p class="eyebrow">Tool 1 &middot; Cost modeling</p>
+   <h2>Commercial Financing &amp; MCA Factor-Rate Cost Calculator</h2>
+   <p class="sub">Enter your own hypothetical funding amount, factor rate, term, and remittance schedule to see total payback, total cost of financing, estimated periodic remittance, and an illustrative simple annualized cost percentage.</p>
+  </div>
+
+  <div class="calc">
+   <div class="calcgrid">
+    <div class="inputs">
+     <div class="field">
+      <label for="calc-amount">Funding Amount ($)</label>
+      <input id="calc-amount" type="number" min="1000" max="5000000" step="1000" value="50000">
+     </div>
+
+     <div class="field">
+      <label for="calc-factor">Factor Rate <span class="hint">(e.g. 1.25 means $1.25 repaid per $1.00 funded)</span></label>
+      <input id="calc-factor" type="number" min="1.01" max="2.50" step="0.01" value="1.25">
+     </div>
+
+     <div class="fieldrow">
+      <div class="field">
+       <label for="calc-term">Repayment Term</label>
+       <input id="calc-term" type="number" min="1" max="600" step="1" value="6">
+      </div>
+      <div class="field">
+       <label for="calc-unit">Term Unit</label>
+       <select id="calc-unit">
+        <option value="months" selected>Months</option>
+        <option value="days">Business Days</option>
+       </select>
+      </div>
+     </div>
+
+     <div class="field">
+      <label for="calc-freq">Remittance Frequency</label>
+      <select id="calc-freq">
+       <option value="daily" selected>Daily (business days)</option>
+       <option value="weekly">Weekly</option>
+       <option value="monthly">Monthly</option>
+      </select>
+     </div>
+    </div>
+
+    <div class="results" aria-live="polite">
+     <div class="result">
+      <div class="rk">Total Payback</div>
+      <div class="rv" id="out-payback">$62,500</div>
+      <div class="rn" id="out-payback-note">Funding amount multiplied by your entered factor rate.</div>
+     </div>
+     <div class="result">
+      <div class="rk">Total Cost of Financing</div>
+      <div class="rv good" id="out-cost">$12,500</div>
+      <div class="rn">Dollar cost above the funded amount, before any separate provider fees.</div>
+     </div>
+     <div class="result">
+      <div class="rk" id="out-remit-label">Estimated Daily Remittance</div>
+      <div class="rv" id="out-remit">$481</div>
+      <div class="rn" id="out-remit-note">Based on approximately 130 business-day remittances.</div>
+     </div>
+     <div class="result">
+      <div class="rk">Illustrative Simple Annualized Cost</div>
+      <div class="rv" id="out-annual">50.0%</div>
+      <div class="rn">Simple annualized cost estimate for side-by-side comparison only; not a contract APR.</div>
+     </div>
+    </div>
+   </div>
+   <div class="note">
+    <strong>Important disclosure:</strong> All outputs are illustrative estimates calculated strictly from the numbers you enter. They are not a quote, offer of credit, or guarantee of terms. Actual factor rates, origination or administrative fees, payment schedules, and eligibility are determined solely by third-party commercial financing providers. Raven Advance is a commercial financing broker, not a lender. Read our guide on <a href="/blog/how-to-compare-business-funding-offers">how to compare business funding offers</a> before signing any agreement.
+   </div>
+  </div>
+ </div>
+</section>
+
+<section class="block alt" id="option-comparison">
+ <div class="wrap">
+  <div class="head">
+   <p class="eyebrow">Tool 2 &middot; Structure matcher</p>
+   <h2>Commercial Funding Option Comparison Tool</h2>
+   <p class="sub">Select your business profile and primary funding goal to see which commercial financing structures third-party providers commonly consider — and read the matching plain-language guide.</p>
+  </div>
+
+  <div class="selector-bar" role="region" aria-label="Business profile selectors">
+   <div class="field">
+    <label for="cmp-tib">Time Operating</label>
+    <select id="cmp-tib">
+     <option value="under6">Under 6 months</option>
+     <option value="6to12">6 to 12 months</option>
+     <option value="1to2" selected>1 to 2 years</option>
+     <option value="2plus">2+ years</option>
+    </select>
+   </div>
+   <div class="field">
+    <label for="cmp-rev">Approx. Monthly Revenue</label>
+    <select id="cmp-rev">
+     <option value="under15">Under $15,000 / mo</option>
+     <option value="15to40" selected>$15,000 – $40,000 / mo</option>
+     <option value="40to100">$40,000 – $100,000 / mo</option>
+     <option value="100plus">$100,000+ / mo</option>
+    </select>
+   </div>
+   <div class="field">
+    <label for="cmp-goal">Primary Funding Goal</label>
+    <select id="cmp-goal">
+     <option value="working-capital" selected>Working capital / short-term cash flow</option>
+     <option value="revolving">Revolving credit cushion / flexible draws</option>
+     <option value="equipment">Equipment, machinery, or vehicles</option>
+     <option value="invoices">Bridge unpaid B2B invoices</option>
+     <option value="expansion">Multi-year expansion or acquisition</option>
+     <option value="realestate">Commercial real estate, bridge, or DSCR</option>
+    </select>
+   </div>
+  </div>
+
+  <div class="match-grid" id="cmp-results" aria-live="polite"></div>
+
+  <div class="callout" style="margin-top:26px">
+   <p><strong>Want a real advisor to walk through your actual bank statements and goals?</strong> Raven Advance connects U.S. businesses with third-party commercial financing partners and explains every written offer in plain language before you decide. <a href="https://app.omniphone.app/funding">Start an intake review</a>, <a href="https://calendly.com/maxim-ravenadv/30min">book a 30-minute call</a>, or call <a href="tel:+12025178731">(202) 517-8731</a>.</p>
+  </div>
+ </div>
+</section>
+
+<section class="block">
+ <div class="wrap narrow">
+  <div class="head">
+   <p class="eyebrow">Common questions</p>
+   <h2>Frequently asked questions about these tools</h2>
+  </div>
+  <div class="faq">
+   <details open>
+    <summary>How do you calculate total payback using a factor rate?</summary>
+    <div class="a"><p>Multiply the funded amount by the factor rate. For example, a hypothetical $50,000 advance at a 1.25 factor rate equals $62,500 in total payback and $12,500 in total financing cost before any separate fees disclosed in a provider's written contract.</p></div>
+   </details>
+   <details>
+    <summary>Is a factor rate the same as an APR?</summary>
+    <div class="a"><p>No. A factor rate is a fixed multiplier on the funded amount, while an annualized percentage measures cost over a 12-month period. A shorter repayment period results in a higher annualized cost for the same factor rate. Compare both total dollars repaid and how the daily, weekly, or monthly remittance fits your business cash flow.</p></div>
+   </details>
+   <details>
+    <summary>Are the outputs in this calculator a quote or offer of credit?</summary>
+    <div class="a"><p>No. Every figure is an illustrative estimate calculated strictly from the values you enter. Raven Advance is a commercial financing broker, not a lender, and third-party providers set all actual rates, fees, and terms after underwriting.</p></div>
+   </details>
+   <details>
+    <summary>How do I know which commercial financing structure fits my business?</summary>
+    <div class="a"><p>Match the financing structure to the asset or cash-flow cycle you are funding. Short-term working capital and lines of credit generally align with inventory or seasonal timing; equipment financing aligns with vehicles and machinery; invoice factoring fits B2B receivables; and SBA or commercial real estate programs fit longer-term growth or property.</p></div>
+   </details>
+   <details>
+    <summary>Does using these tools impact my credit score?</summary>
+    <div class="a"><p>No. Both tools run locally in your browser without collecting personal data or pulling credit. If you decide to speak with a Raven Advance advisor, we explain each underwriting step before any file is submitted to a third-party partner.</p></div>
+   </details>
+  </div>
+ </div>
+</section>
+</main>
+
+<footer class="site">
+ <div class="wrap">
+  <div class="fgrid">
+   <div>
+    <a class="brand" href="/"><span class="mark"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M14 44c10-2 14-8 16-18 3 8 9 12 20 13-6 3-11 4-16 3 3 3 4 6 4 10-4-6-9-8-15-7-4 0-7 0-9-1z" fill="#a8d98a"/><circle cx="34" cy="24" r="2.4" fill="#fdf8ec"/></svg></span><span>Raven <b>Advance</b></span></a>
+    <p style="max-width:400px;margin-top:14px">Business funding and business solutions for companies across the United States, from Florida to Hawaii to Alaska. Reviewed with a real advisor, explained in plain language.</p>
+    <p class="mottofoot">One percent better. Every day.</p>
+   </div>
+   <div><h4>Solutions</h4><ul>
+    <li><a href="/funding">Funding solutions</a></li>
+    <li><a href="/tools">Calculators &amp; tools</a></li>
+    <li><a href="/funding#working-capital">Working capital</a></li>
+    <li><a href="/cre">Commercial real estate</a></li>
+    <li><a href="/funding#land">Land</a></li>
+    <li><a href="/funding#equity-cash-out">Equity cash-out</a></li>
+    <li><a href="/products">All products</a></li>
+   </ul></div>
+   <div><h4>Company</h4><ul>
+    <li><a href="/how-it-works">How it works</a></li>
+    <li><a href="/about">About</a></li>
+    <li><a href="/faq">FAQ</a></li>
+    <li><a href="/blog/">Blog</a></li>
+    <li><a href="/website-rescue">Website Rescue</a></li>
+    <li><a href="https://app.omniphone.app/funding">Apply now</a></li>
+   </ul></div>
+   <div><h4>Contact and legal</h4><ul>
+    <li><a href="tel:+12025178731">(202) 517-8731</a></li>
+    <li><a href="/contact">Contact</a></li>
+    <li><a href="/privacy">Privacy Policy</a></li>
+    <li><a href="/sms-terms">SMS Terms</a></li>
+    <li><a href="/legal">Legal and fine print</a></li>
+    <li><a href="/legal#terms">Terms of use</a></li>
+   </ul></div>
+  </div>
+  <div class="legal">
+   <p>&copy; 2026 Raven Advance. All rights reserved.</p>
+   <p>Raven Advance is a business funding advisor and broker, not a lender. All funding is subject to approval by the funding provider, and terms are set by the provider. Nothing on this website is a promise or guarantee of funding, an offer of credit, or a quote. Website services are provided by Raven Business Solutions.</p>
+   <p>We understand that every dollar counts, so we explain the full cost of any option in plain language before you decide.</p>
+  </div>
+ </div>
+</footer>
+
+<script>
+(function(){
+  const fmtMoney = (n) => "$" + Math.round(n).toLocaleString("en-US");
+  const amtEl = document.getElementById("calc-amount");
+  const facEl = document.getElementById("calc-factor");
+  const termEl = document.getElementById("calc-term");
+  const unitEl = document.getElementById("calc-unit");
+  const freqEl = document.getElementById("calc-freq");
+
+  const outPayback = document.getElementById("out-payback");
+  const outCost = document.getElementById("out-cost");
+  const outRemitLabel = document.getElementById("out-remit-label");
+  const outRemit = document.getElementById("out-remit");
+  const outRemitNote = document.getElementById("out-remit-note");
+  const outAnnual = document.getElementById("out-annual");
+
+  function updateCalc(){
+    const amount = Math.max(0, parseFloat(amtEl.value) || 0);
+    const factor = Math.max(1, parseFloat(facEl.value) || 1);
+    const termRaw = Math.max(1, parseFloat(termEl.value) || 1);
+    const unit = unitEl.value;
+    const freq = freqEl.value;
+
+    const totalPayback = amount * factor;
+    const totalCost = Math.max(0, totalPayback - amount);
+
+    // Convert term to calendar days and business days
+    const businessDays = unit === "days" ? termRaw : termRaw * 21.67;
+    const calendarDays = unit === "days" ? termRaw * (365 / 260) : termRaw * (365 / 12);
+    const weeks = Math.max(1, calendarDays / 7);
+    const months = Math.max(1, calendarDays / (365 / 12));
+
+    let periods = businessDays;
+    let label = "Estimated Daily Remittance";
+    let periodDesc = "business-day remittances";
+    if (freq === "weekly") {
+      periods = weeks;
+      label = "Estimated Weekly Remittance";
+      periodDesc = "weekly remittances";
+    } else if (freq === "monthly") {
+      periods = months;
+      label = "Estimated Monthly Remittance";
+      periodDesc = "monthly remittances";
+    }
+    const periodic = totalPayback / Math.max(1, periods);
+    const years = Math.max(1 / 365, calendarDays / 365);
+    const simpleAnnualized = amount > 0 ? ((totalCost / amount) / years) * 100 : 0;
+
+    outPayback.textContent = fmtMoney(totalPayback);
+    outCost.textContent = fmtMoney(totalCost);
+    outRemitLabel.textContent = label;
+    outRemit.textContent = fmtMoney(periodic);
+    outRemitNote.textContent = "Based on approximately " + Math.round(periods) + " " + periodDesc + ".";
+    outAnnual.textContent = simpleAnnualized.toFixed(1) + "%";
+  }
+
+  [amtEl, facEl, termEl, unitEl, freqEl].forEach((el) => {
+    el.addEventListener("input", updateCalc);
+    el.addEventListener("change", updateCalc);
+  });
+  updateCalc();
+
+  // Tool 2: Funding Option Comparison
+  const OPTIONS = [
+    {
+      id: "mca",
+      name: "Merchant Cash Advance (MCA) / Revenue-Based",
+      guide: "/blog/mca-vs-term-loan-vs-line-of-credit",
+      guideLabel: "Compare MCA vs. Term Loan vs. LOC",
+      summary: "Short-term working capital evaluated primarily on recent business bank-statement deposits rather than hard collateral, repaid via daily or weekly remittances.",
+      score: (tib, rev, goal) => {
+        let s = 0;
+        if (goal === "working-capital") s += 3;
+        if (goal === "revolving") s += 1;
+        if (rev !== "under15") s += 2;
+        if (tib !== "under6") s += 1;
+        return s >= 5 ? "strong" : s >= 3 ? "possible" : "less";
+      }
+    },
+    {
+      id: "loc",
+      name: "Business Line of Credit",
+      guide: "/blog/invoice-factoring-vs-line-of-credit-vs-working-capital",
+      guideLabel: "Read Line of Credit vs. Working Capital",
+      summary: "Revolving credit facility where qualifying businesses draw only what they need and pay cost on the drawn balance, ideal for recurring cash-flow timing.",
+      score: (tib, rev, goal) => {
+        let s = 0;
+        if (goal === "revolving" || goal === "working-capital") s += 3;
+        if (tib === "1to2" || tib === "2plus") s += 2;
+        if (rev === "15to40" || rev === "40to100" || rev === "100plus") s += 1;
+        return s >= 5 ? "strong" : s >= 3 ? "possible" : "less";
+      }
+    },
+    {
+      id: "term",
+      name: "Commercial Term Loan",
+      guide: "/blog/working-capital-options-small-businesses",
+      guideLabel: "Explore Working Capital & Term Options",
+      summary: "Lump-sum commercial financing repaid over a defined schedule, typically suited for established operating histories and structured growth projects.",
+      score: (tib, rev, goal) => {
+        let s = 0;
+        if (goal === "expansion" || goal === "working-capital") s += 3;
+        if (tib === "1to2" || tib === "2plus") s += 2;
+        if (rev === "40to100" || rev === "100plus") s += 1;
+        return s >= 5 ? "strong" : s >= 3 ? "possible" : "less";
+      }
+    },
+    {
+      id: "equipment",
+      name: "Equipment Financing & Leasing",
+      guide: "/blog/equipment-financing-guide-preserving-cash-flow",
+      guideLabel: "Read Equipment Financing Guide",
+      summary: "Asset-backed financing for commercial vehicles, machinery, medical or dental devices, kitchen gear, and shop tools, where the equipment itself helps secure the facility.",
+      score: (tib, rev, goal) => {
+        if (goal === "equipment") return "strong";
+        if (goal === "expansion" && tib !== "under6") return "possible";
+        return "less";
+      }
+    },
+    {
+      id: "factoring",
+      name: "Invoice Factoring & A/R Financing",
+      guide: "/blog/invoice-factoring-vs-line-of-credit-vs-working-capital",
+      guideLabel: "Read Invoice Factoring Guide",
+      summary: "Converts unpaid commercial B2B invoices into immediate working capital, evaluating the creditworthiness of your commercial customers alongside your operation.",
+      score: (tib, rev, goal) => {
+        if (goal === "invoices") return "strong";
+        if (goal === "working-capital" && (rev === "40to100" || rev === "100plus")) return "possible";
+        return "less";
+      }
+    },
+    {
+      id: "sba",
+      name: "SBA 7(a) & SBA 504 Financing",
+      guide: "/blog/sba-7a-vs-504-vs-term-loans",
+      guideLabel: "Compare SBA 7(a) vs. 504 vs. Term Loans",
+      summary: "Longer-term, documentation-intensive commercial financing through participating third-party SBA lenders for expansions, acquisitions, or owner-occupied real estate.",
+      score: (tib, rev, goal) => {
+        let s = 0;
+        if (goal === "expansion" || goal === "realestate") s += 3;
+        if (tib === "2plus") s += 2;
+        if (rev === "40to100" || rev === "100plus") s += 1;
+        return s >= 5 ? "strong" : s >= 3 ? "possible" : "less";
+      }
+    },
+    {
+      id: "cre",
+      name: "Commercial Bridge & DSCR Real Estate",
+      guide: "/blog/commercial-bridge-loans-explained",
+      guideLabel: "Read Commercial Bridge & DSCR Guides",
+      summary: "Property-focused commercial financing for acquisitions, transitional timelines, refinancing, or income-producing investment properties evaluated on property cash flow.",
+      score: (tib, rev, goal) => {
+        if (goal === "realestate") return "strong";
+        if (goal === "expansion" && tib === "2plus") return "possible";
+        return "less";
+      }
+    }
+  ];
+
+  const tibEl = document.getElementById("cmp-tib");
+  const revEl = document.getElementById("cmp-rev");
+  const goalEl = document.getElementById("cmp-goal");
+  const resultsEl = document.getElementById("cmp-results");
+
+  const orderRank = { strong: 0, possible: 1, less: 2 };
+  const labelMap = {
+    strong: "Strong Typical Fit",
+    possible: "Possible Fit",
+    less: "Less Common for This Profile"
+  };
+
+  function updateCompare(){
+    const tib = tibEl.value;
+    const rev = revEl.value;
+    const goal = goalEl.value;
+
+    const scored = OPTIONS.map((opt) => ({
+      ...opt,
+      fit: opt.score(tib, rev, goal)
+    })).sort((a, b) => orderRank[a.fit] - orderRank[b.fit]);
+
+    resultsEl.innerHTML = scored.map((opt) => `
+      <article class="match-card ${opt.fit}">
+        <span class="badge ${opt.fit}">${labelMap[opt.fit]}</span>
+        <h3>${opt.name}</h3>
+        <p>${opt.summary}</p>
+        <div class="match-links">
+          <a href="${opt.guide}">${opt.guideLabel} &rarr;</a>
+          <a href="https://app.omniphone.app/funding">Review with advisor</a>
+        </div>
+      </article>
+    `).join("");
+  }
+
+  [tibEl, revEl, goalEl].forEach((el) => el.addEventListener("change", updateCompare));
+  updateCompare();
+})();
+</script>
+<script src="/assets/site.js"></script>
+<script src="/assets/raven-chat.js"></script>
+</body>
+</html>

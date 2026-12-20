@@ -49,14 +49,20 @@
     }
   }, true);
 
-  /* /tools: Factor-Rate Calculator and Funding Option Comparison Tool */
+  /* /tools: Factor-Rate Decoder, Working Capital Estimator, DSCR Calculator, and Funding Option Comparison Tool */
   var calcIds = { 'calc-amount': 1, 'calc-factor': 1, 'calc-term': 1, 'calc-unit': 1, 'calc-freq': 1 };
+  var wcIds = { 'wc-rev': 1, 'wc-exp': 1, 'wc-debt': 1, 'wc-amount': 1, 'wc-term': 1 };
+  var dscrIds = { 'dscr-noi': 1, 'dscr-existing': 1, 'dscr-new': 1 };
   var cmpIds = { 'cmp-tib': 1, 'cmp-rev': 1, 'cmp-goal': 1 };
   var seen = {};
   function onTool(e) {
     var el = e.target;
     if (!el || !el.id) return;
-    var tool = calcIds[el.id] ? 'factor_rate_calculator' : (cmpIds[el.id] ? 'funding_comparison' : null);
+    var tool = calcIds[el.id] ? 'factor_rate_calculator'
+      : wcIds[el.id] ? 'working_capital_estimator'
+      : dscrIds[el.id] ? 'dscr_calculator'
+      : cmpIds[el.id] ? 'funding_comparison'
+      : null;
     if (!tool || seen[el.id]) return;
     seen[el.id] = true; /* once per field per page view, so typing doesn't flood GA4 */
     track('calculator_interact', {

@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Raven Advance — Nationwide Business Funding Broker</title><meta name="description" content="Compare working capital, equipment financing, CRE, and MCA options with a commercial financing broker serving all 50 states."><link rel="icon" href="logo.png"><link rel="stylesheet" href="style.css"><style>/* Seasonal greeting (snow + sound pill), unchanged from the festive build. */#snow{position:absolute;inset:0;z-index:3;pointer-events:none;opacity:1;transition:opacity 2.2s ease}#greeting-sound-toggle{position:fixed;left:14px;bottom:14px;z-index:70;background:rgba(13,26,18,.78);color:#fdf8ec;border:1px solid rgba(253,248,236,.45);border-radius:999px;padding:7px 14px;font-family:inherit;font-size:12.5px;letter-spacing:.02em;cursor:pointer;transition:opacity .6s ease,background .2s ease}#greeting-sound-toggle:hover{background:rgba(13,26,18,.92)}</style><script src="plan.js" defer></script><script src="voice.js" defer></script><script src="app.js" defer></script>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Raven Advance — Nationwide Business Funding Broker</title><meta name="description" content="Compare working capital, equipment financing, CRE, and MCA options with a commercial financing broker serving all 50 states."><link rel="icon" href="logo.png"><link rel="stylesheet" href="style.css"><style>/* Seasonal greeting (snow + sound pill), unchanged from the festive build. */#snow{position:absolute;inset:0;z-index:3;pointer-events:none;opacity:1;transition:opacity 2.2s ease}</style><script src="plan.js" defer></script><script src="voice.js" defer></script><script src="app.js" defer></script>
 <link rel="canonical" href="https://ravenadv.biz/">
 <meta name="robots" content="index,follow">
 <meta property="og:type" content="website">
@@ -109,104 +109,13 @@
     raf = requestAnimationFrame(tick);
     setTimeout(stop, GREETING_MS + 2500); /* hard stop, covers throttled tabs */
 
-    /* Holiday music: "Deck the Halls" instrumental, public domain.
-       Source: Wikimedia Commons, "McCaskey - Deck the hall with holly.ogg"
-       by Pracchia-78, released into the public domain (PD-self). The
-       J.P. McCaskey setting, instrumental guitar version, trimmed to
-       22 seconds with a fade out. Plays softly for the same greeting
-       window, timed from when playback actually starts. Browsers may
-       block autoplay with sound, so the first visitor interaction
-       (tap, click, key press or scroll) also starts it. If it never
-       starts, nothing plays. */
-    var music = new Audio('assets/deck-the-halls.mp3');
-    music.preload = 'auto';
-    music.volume = 0;
-    var MUSIC_VOL = 0.18;
-    var musicStarted = false, musicDone = false;
-    var musicFade = null, musicStopTimer = null;
-
-    var soundBtn = document.createElement('button');
-    soundBtn.type = 'button';
-    soundBtn.id = 'greeting-sound-toggle';
-    soundBtn.textContent = 'Sound on';
-    soundBtn.setAttribute('aria-label', 'Turn the holiday music off');
-    document.body.appendChild(soundBtn);
-
-    function musicFadeTo(target, ms, thenPause){
-      if (musicFade) clearInterval(musicFade);
-      var from = music.volume, steps = Math.max(1, Math.round(ms / 50)), i = 0;
-      musicFade = setInterval(function(){
-        i++;
-        music.volume = Math.min(1, Math.max(0, from + (target - from) * (i / steps)));
-        if (i >= steps) {
-          clearInterval(musicFade); musicFade = null;
-          if (thenPause) music.pause();
-        }
-      }, 50);
-    }
-    function dismissBtn(){
-      soundBtn.style.opacity = '0';
-      setTimeout(function(){
-        if (soundBtn.parentNode) soundBtn.parentNode.removeChild(soundBtn);
-      }, 700);
-    }
-    function finishMusic(){
-      musicDone = true;
-      soundBtn.textContent = 'Sound off';
-      soundBtn.setAttribute('aria-label', 'Holiday music is off');
-      setTimeout(dismissBtn, 2500);
-    }
-    function endMusic(){
-      if (musicDone) return;
-      if (musicStopTimer) { clearTimeout(musicStopTimer); musicStopTimer = null; }
-      disarmMusic();
-      musicFadeTo(0, 600, true);
-      finishMusic();
-    }
-    function startMusic(){
-      if (musicStarted || musicDone) return;
-      var p = music.play();
-      if (!p || !p.then) return;
-      p.then(function(){
-        if (musicDone) { music.pause(); return; }
-        musicStarted = true;
-        disarmMusic();
-        musicFadeTo(MUSIC_VOL, 1000, false);
-        musicStopTimer = setTimeout(function(){
-          musicFadeTo(0, 2000, true);
-          finishMusic();
-        }, GREETING_MS - 2000);
-      }, function(){ /* autoplay blocked: stay armed for first interaction */ });
-    }
-    function armMusic(){
-      document.addEventListener('pointerdown', startMusic);
-      document.addEventListener('keydown', startMusic);
-      document.addEventListener('scroll', startMusic, { passive: true });
-    }
-    function disarmMusic(){
-      document.removeEventListener('pointerdown', startMusic);
-      document.removeEventListener('keydown', startMusic);
-      document.removeEventListener('scroll', startMusic);
-    }
-    soundBtn.addEventListener('pointerdown', function(e){ e.stopPropagation(); });
-    soundBtn.addEventListener('click', function(){
-      if (musicDone) return;
-      if (musicStarted) { endMusic(); return; }
-      /* Not started yet (autoplay was blocked): turn the greeting off
-         so a later tap or scroll does not start it either. */
-      if (musicStopTimer) { clearTimeout(musicStopTimer); musicStopTimer = null; }
-      disarmMusic();
-      finishMusic();
-    });
-    armMusic();
-    startMusic();
   }
 })();
 </script>
 <div class="trust"><span><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4" ry="10"/><path d="M2 12h20"/></svg>All 50 states</span><span><svg viewBox="0 0 24 24"><path d="M12 2 3 6v6q0 6 9 10 9-4 9-10V6zM8 12l3 3 5-6"/></svg>No obligation</span><span><svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 6 0 0 1 16 0v2"/></svg>One dedicated advisor</span><span><svg viewBox="0 0 24 24"><path d="M5 2h10l4 4v16H5zM9 10h6m-6 4h6m-6 4h4"/></svg>Clear terms upfront</span></div>
 <section class="block" id="options"><div class="label">Funding options</div><h2>What’s your next move?</h2><div class="grid" id="products"></div></section>
 <section class="block dark" id="compare"><div><div class="label">Offer calculator</div><h2>See the cost<br><em>side by side.</em></h2><p>Enter the cash you’ll receive after fees and the total amount you’ll pay back for each offer. Your numbers stay on this device.</p><small>This compares dollar costs only. Payment timing, frequency and other charges can change what fits your business.</small></div><div><div class="offers"></div><p id="difference" aria-live="polite"></p><button class="reset">Reset examples</button></div></section>
-<section class="block" id="process"><div class="label">How it works</div><h2>From first call to decision.</h2><div class="steps"><article><b>01</b><h3>Tell us your plans</h3><p>Start online or call an advisor to discuss your business and what you want to fund.</p></article><article><b>02</b><h3>Gather your statements</h3><p>Prepare three months of business bank statements and month-to-date activity. Your advisor will explain how to share them securely.</p></article><article><b>03</b><h3>Review your options</h3><p>Compare the cost and payment schedule of available offers. You decide whether to move forward.</p></article></div></section>
+<section class="block" id="process"><div class="label">How it works</div><h2>From first call to decision.</h2><div class="steps"><article><b>01</b><h3>Tell us your plans</h3><p>Start online or call an advisor to discuss your business and what you want to fund.</p></article><article><b>02</b><h3>Gather your statements</h3><p>Prepare three months of business bank statements and month-to-date activity. Your advisor will explain how to share them securely. <a href="/assets/ravenadv-funding-readiness-checklist.pdf" style="text-decoration:underline">Download the free readiness checklist (PDF)</a>.</p></article><article><b>03</b><h3>Review your options</h3><p>Compare the cost and payment schedule of available offers. You decide whether to move forward.</p></article></div></section>
 <section id="faq" class="block"><div class="label">FAQ</div><h2>Before you apply</h2>
 <details><summary>Where do you work?</summary>Raven Advance serves businesses in all 50 states by phone and email.</details>
 <details><summary>What do I need to get started?</summary>Have a business checking account and recent statements ready. Please keep financial records out of chat and email.</details>

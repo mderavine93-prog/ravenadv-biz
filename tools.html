@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Free Business Financing Calculators &amp; Option Comparison Tools | Raven Advance</title>
+<title>Free Business Financing Calculators (Working Capital, Factor Rate &amp; DSCR) | Raven Advance</title>
 <meta name="description" content="Estimate commercial financing and MCA factor-rate costs and compare business funding structures side by side. Free interactive tools from Raven Advance, a commercial financing broker.">
 <link rel="canonical" href="https://ravenadv.biz/tools">
 <meta name="robots" content="index,follow">
@@ -80,8 +80,76 @@
   <h1>Run the numbers before you sign anything</h1>
   <p class="lede">Model factor-rate payback and compare commercial financing structures in plain English. No login, no credit pull, and no obligation. Raven Advance is a commercial financing broker, not a lender.</p>
   <div class="tool-tabs">
-   <a class="btn" href="#factor-calculator">Factor-Rate Cost Calculator</a>
-   <a class="btn outline" href="#option-comparison">Funding Option Comparison Tool</a>
+   <a class="btn" href="#working-capital-estimator">Working Capital Estimator</a>
+   <a class="btn outline" href="#factor-calculator">Factor-Rate Decoder</a>
+   <a class="btn outline" href="#dscr-calculator">DSCR Calculator</a>
+   <a class="btn outline" href="#option-comparison">Option Comparison</a>
+   <a class="btn outline" href="/assets/ravenadv-funding-readiness-checklist.pdf" target="_blank" rel="noopener">Free Checklist PDF</a>
+  </div>
+ </div>
+</section>
+
+<section class="block alt" id="working-capital-estimator">
+ <div class="wrap">
+  <div class="head">
+   <p class="eyebrow">Tool 1 &middot; Cash-flow sizing</p>
+   <h2>Working Capital &amp; Monthly Cash-Flow Estimator</h2>
+   <p class="sub">Estimate how much monthly free cash flow your business has available before taking on new commercial financing, and test a hypothetical funding amount against a target repayment period.</p>
+  </div>
+
+  <div class="calc">
+   <div class="calcgrid">
+    <div class="inputs">
+     <div class="field">
+      <label for="wc-rev">Average Monthly Gross Revenue ($)</label>
+      <input id="wc-rev" type="number" min="1000" max="50000000" step="1000" value="65000">
+     </div>
+     <div class="field">
+      <label for="wc-exp">Monthly Operating Expenses ($) <span class="hint">(payroll, rent, inventory, utilities — excluding debt)</span></label>
+      <input id="wc-exp" type="number" min="0" max="50000000" step="500" value="48000">
+     </div>
+     <div class="field">
+      <label for="wc-debt">Existing Monthly Business Debt Payments ($)</label>
+      <input id="wc-debt" type="number" min="0" max="10000000" step="100" value="2500">
+     </div>
+     <div class="fieldrow">
+      <div class="field">
+       <label for="wc-amount">Hypothetical Funding Amount ($)</label>
+       <input id="wc-amount" type="number" min="1000" max="5000000" step="1000" value="40000">
+      </div>
+      <div class="field">
+       <label for="wc-term">Target Term (Months)</label>
+       <input id="wc-term" type="number" min="3" max="120" step="1" value="12">
+      </div>
+     </div>
+    </div>
+
+    <div class="results" aria-live="polite">
+     <div class="result">
+      <div class="rk">Estimated Monthly Free Cash Flow</div>
+      <div class="rv" id="out-wc-free">$14,500</div>
+      <div class="rn">Gross revenue minus operating expenses and existing monthly debt service.</div>
+     </div>
+     <div class="result">
+      <div class="rk">Conservative Payment Budget (35% Rule)</div>
+      <div class="rv good" id="out-wc-budget">$5,075 / mo</div>
+      <div class="rn">Illustrative comfort zone keeping 65% of free cash flow as operating cushion.</div>
+     </div>
+     <div class="result">
+      <div class="rk">Principal-Only Monthly Baseline</div>
+      <div class="rv" id="out-wc-base">$3,333 / mo</div>
+      <div class="rn" id="out-wc-note">Before financing cost or fees; compare actual contract cost in the Factor-Rate Decoder below.</div>
+     </div>
+     <div class="result">
+      <div class="rk">Cash-Flow Fit Indicator</div>
+      <div class="rv" id="out-wc-fit">Comfortable Buffer</div>
+      <div class="rn" id="out-wc-fit-note">Principal baseline sits inside the illustrative 35% monthly free cash-flow budget.</div>
+     </div>
+    </div>
+   </div>
+   <div class="note">
+    <strong>Educational estimate only:</strong> Actual underwriting evaluates full bank statements, average daily balance, seasonality, and provider-specific financing costs. Raven Advance is a commercial financing broker, not a lender.
+   </div>
   </div>
  </div>
 </section>
@@ -89,7 +157,7 @@
 <section class="block" id="factor-calculator">
  <div class="wrap">
   <div class="head">
-   <p class="eyebrow">Tool 1 &middot; Cost modeling</p>
+   <p class="eyebrow">Tool 2 &middot; Cost-of-capital decoder</p>
    <h2>Commercial Financing &amp; MCA Factor-Rate Cost Calculator</h2>
    <p class="sub">Enter your own hypothetical funding amount, factor rate, term, and remittance schedule to see total payback, total cost of financing, estimated periodic remittance, and an illustrative simple annualized cost percentage.</p>
   </div>
@@ -161,10 +229,80 @@
  </div>
 </section>
 
-<section class="block alt" id="option-comparison">
+
+<section class="block" id="dscr-calculator">
  <div class="wrap">
   <div class="head">
-   <p class="eyebrow">Tool 2 &middot; Structure matcher</p>
+   <p class="eyebrow">Tool 3 &middot; Coverage ratio</p>
+   <h2>Business DSCR (Debt Service Coverage Ratio) Calculator</h2>
+   <p class="sub">Debt Service Coverage Ratio compares net operating cash flow to total debt payments. Many commercial real estate, equipment, and term-loan underwriters look at DSCR to measure repayment cushion.</p>
+  </div>
+
+  <div class="calc">
+   <div class="calcgrid">
+    <div class="inputs">
+     <div class="field">
+      <label for="dscr-noi">Monthly Net Operating Income / Cash Flow Before Debt ($)</label>
+      <input id="dscr-noi" type="number" min="0" max="50000000" step="500" value="18000">
+     </div>
+     <div class="field">
+      <label for="dscr-existing">Existing Monthly Debt Service ($)</label>
+      <input id="dscr-existing" type="number" min="0" max="50000000" step="100" value="4500">
+     </div>
+     <div class="field">
+      <label for="dscr-new">Proposed New Monthly Debt Payment ($)</label>
+      <input id="dscr-new" type="number" min="0" max="50000000" step="100" value="7500">
+     </div>
+    </div>
+
+    <div class="results" aria-live="polite">
+     <div class="result">
+      <div class="rk">Calculated DSCR</div>
+      <div class="rv good" id="out-dscr-ratio">1.50x</div>
+      <div class="rn" id="out-dscr-band">Strong typical coverage (1.25x or higher).</div>
+     </div>
+     <div class="result">
+      <div class="rk">Total Monthly Debt Service</div>
+      <div class="rv" id="out-dscr-total">$12,000</div>
+      <div class="rn">Existing monthly debt payments plus proposed new monthly payment.</div>
+     </div>
+     <div class="result">
+      <div class="rk">Monthly Cash-Flow Cushion After Debt</div>
+      <div class="rv" id="out-dscr-cushion">$6,000</div>
+      <div class="rn">Remaining net operating income after covering all scheduled debt payments.</div>
+     </div>
+     <div class="result">
+      <div class="rk">Learn How DSCR Works</div>
+      <div class="rv" style="font-size:1.05rem"><a href="/blog/dscr-cash-flow-ratio-explained-for-business-owners">Read the DSCR Guide &rarr;</a></div>
+      <div class="rn">Understand how underwriters calculate NOI, add-backs, and coverage thresholds.</div>
+     </div>
+    </div>
+   </div>
+   <div class="note">
+    <strong>Important note:</strong> DSCR thresholds vary by third-party funding provider and product type. A strong calculated ratio does not guarantee approval. Raven Advance is a commercial financing broker, not a lender.
+   </div>
+  </div>
+ </div>
+</section>
+
+<section class="block alt" id="readiness-checklist">
+ <div class="wrap narrow">
+  <div class="callout" style="padding:28px 30px">
+   <p class="eyebrow" style="margin-bottom:6px">Free downloadable resource</p>
+   <h2 style="margin-top:0">Business Funding Readiness Checklist (PDF)</h2>
+   <p>Prepare your file before speaking with any funding provider. Our free 2-page PDF covers the exact documents business owners typically gather—last 3 months of business bank statements, basic entity details, statement-health self-checks, and 5 questions to ask before signing any offer.</p>
+   <div style="margin-top:18px;display:flex;flex-wrap:wrap;gap:12px">
+    <a class="btn" href="/assets/ravenadv-funding-readiness-checklist.pdf" target="_blank" rel="noopener" download>Download Readiness Checklist (PDF)</a>
+    <a class="btn outline" href="https://app.omniphone.app/funding">Start an Advisor Review</a>
+   </div>
+  </div>
+ </div>
+</section>
+
+<section class="block" id="option-comparison">
+ <div class="wrap">
+  <div class="head">
+   <p class="eyebrow">Tool 4 &middot; Structure matcher</p>
    <h2>Commercial Funding Option Comparison Tool</h2>
    <p class="sub">Select your business profile and primary funding goal to see which commercial financing structures third-party providers commonly consider — and read the matching plain-language guide.</p>
   </div>
@@ -479,6 +617,91 @@
 
   [tibEl, revEl, goalEl].forEach((el) => el.addEventListener("change", updateCompare));
   updateCompare();
+
+  /* Working Capital & Monthly Cash-Flow Estimator */
+  const wcRev = document.getElementById("wc-rev");
+  const wcExp = document.getElementById("wc-exp");
+  const wcDebt = document.getElementById("wc-debt");
+  const wcAmount = document.getElementById("wc-amount");
+  const wcTerm = document.getElementById("wc-term");
+  const outWcFree = document.getElementById("out-wc-free");
+  const outWcBudget = document.getElementById("out-wc-budget");
+  const outWcBase = document.getElementById("out-wc-base");
+  const outWcFit = document.getElementById("out-wc-fit");
+  const outWcFitNote = document.getElementById("out-wc-fit-note");
+
+  function fmtUsd(n){
+    const sign = n < 0 ? "-" : "";
+    return sign + "$" + Math.round(Math.abs(n)).toLocaleString("en-US");
+  }
+
+  function updateWc(){
+    const rev = Math.max(0, parseFloat(wcRev.value) || 0);
+    const exp = Math.max(0, parseFloat(wcExp.value) || 0);
+    const debt = Math.max(0, parseFloat(wcDebt.value) || 0);
+    const amt = Math.max(0, parseFloat(wcAmount.value) || 0);
+    const term = Math.max(1, parseFloat(wcTerm.value) || 1);
+    const free = rev - exp - debt;
+    const budget = Math.max(0, free * 0.35);
+    const base = amt / term;
+
+    outWcFree.textContent = fmtUsd(free);
+    outWcBudget.textContent = fmtUsd(budget) + " / mo";
+    outWcBase.textContent = fmtUsd(base) + " / mo";
+
+    if (free <= 0) {
+      outWcFit.textContent = "Cash-Flow Deficit";
+      outWcFitNote.textContent = "Operating expenses and existing debt meet or exceed monthly revenue. Review expenses or timing before adding debt.";
+    } else if (base <= budget) {
+      outWcFit.textContent = "Comfortable Buffer";
+      outWcFitNote.textContent = "Principal baseline sits inside the illustrative 35% monthly free cash-flow budget (before financing cost).";
+    } else if (base <= free * 0.6) {
+      outWcFit.textContent = "Moderate Stretch";
+      outWcFitNote.textContent = "Consider a longer repayment term or smaller facility so financing cost does not squeeze operating cash.";
+    } else {
+      outWcFit.textContent = "Tight Cash Flow";
+      outWcFitNote.textContent = "Principal alone takes over 60% of monthly free cash flow. Explore longer terms or lower amounts with an advisor.";
+    }
+  }
+  [wcRev, wcExp, wcDebt, wcAmount, wcTerm].forEach((el) => el.addEventListener("input", updateWc));
+  updateWc();
+
+  /* Business DSCR Calculator */
+  const dscrNoi = document.getElementById("dscr-noi");
+  const dscrExisting = document.getElementById("dscr-existing");
+  const dscrNew = document.getElementById("dscr-new");
+  const outDscrRatio = document.getElementById("out-dscr-ratio");
+  const outDscrBand = document.getElementById("out-dscr-band");
+  const outDscrTotal = document.getElementById("out-dscr-total");
+  const outDscrCushion = document.getElementById("out-dscr-cushion");
+
+  function updateDscr(){
+    const noi = Math.max(0, parseFloat(dscrNoi.value) || 0);
+    const ex = Math.max(0, parseFloat(dscrExisting.value) || 0);
+    const nw = Math.max(0, parseFloat(dscrNew.value) || 0);
+    const totalDebt = ex + nw;
+    const cushion = noi - totalDebt;
+
+    outDscrTotal.textContent = fmtUsd(totalDebt);
+    outDscrCushion.textContent = fmtUsd(cushion);
+
+    if (totalDebt <= 0) {
+      outDscrRatio.textContent = "N/A";
+      outDscrBand.textContent = "Enter existing or proposed monthly debt service above $0 to calculate DSCR.";
+      return;
+    }
+    const ratio = noi / totalDebt;
+    outDscrRatio.textContent = ratio.toFixed(2) + "x";
+    if (ratio >= 1.25) {
+      outDscrBand.textContent = "Strong typical coverage (1.25x or higher). Many commercial providers look for 1.25x+ as a general benchmark.";
+    } else if (ratio >= 1.0) {
+      outDscrBand.textContent = "Tight coverage (1.00x to 1.24x). Cash flow covers debt but leaves limited cushion for slower months.";
+    } else {
+      outDscrBand.textContent = "Below 1.00x (cash-flow shortfall). Net operating income does not cover total scheduled monthly debt payments.";
+    }
+  }
+  [dscrNoi, dscrExisting, dscrNew].forEach((el) => el.addEventListener("input", updateDscr));
+  updateDscr();
 })();
 </script>
 <script src="/assets/site.js"></script>

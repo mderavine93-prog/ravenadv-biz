@@ -23,3 +23,4 @@ User-agent: Google-Extended
 Allow: /
 
 Sitemap: https://ravenadv.biz/sitemap.xml
+Sitemap: https://ravenadv.biz/video-sitemap.xml

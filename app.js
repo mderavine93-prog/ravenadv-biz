@@ -1,27 +1,57 @@
 (()=>{
 const $=q=>document.querySelector(q),all=q=>[...document.querySelectorAll(q)]
-$('#menu').onclick=()=>$('#menu').setAttribute('aria-expanded',$('#nav').classList.toggle('show'))
-$('#nav').onclick=()=>{if($('#nav').classList.contains('show'))$('#menu').click()}
+const more=$('#more'), menu=$('#menu'), nav=$('#nav'), narrow=matchMedia('(max-width:1050px)')
+function toggleNav(open){
+ nav.classList.toggle('show',open)
+ menu.setAttribute('aria-expanded',String(open))
+ more.open=open&&narrow.matches
+}
+menu.onclick=()=>toggleNav(!nav.classList.contains('show'))
+document.addEventListener('click',e=>{
+ if(!menu.contains(e.target)&&(!nav.contains(e.target)||e.target.closest('a')))toggleNav(false)
+})
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&(more.open||nav.classList.contains('show'))){
+  toggleNav(false)
+  ;(narrow.matches?menu:more.querySelector('summary')).focus()
+ }
+})
+narrow.addEventListener('change',()=>toggleNav(false))
 const options=[
 ['Working capital','Cover a gap between paying your team and collecting an invoice, or stock up before a busy season.','working-capital'],
-['Merchant cash advances','Explore an advance in exchange for a portion of future business receivables.','merchant-cash-advance'],
+['Operating Capital','Pay suppliers or cover daily expenses by selling a share of future business receivables.','merchant-cash-advance'],
 ['Equipment financing','Replace a work truck, upgrade machinery or add tools for a new contract.','equipment-financing'],
 ['Real estate & agriculture','Discuss capital needs for a commercial property, farm or seasonal operation.','real-estate-agriculture'],
 ['Business credit cards','Review card options for recurring expenses, including what happens after introductory pricing ends.','credit-card-products'],
 ['Advisor review','Bring an existing offer or a question. Walk through the numbers with a person before you commit.','advisor-review']]
 options.forEach(([name,desc,hash],i)=>$('#products').insertAdjacentHTML('beforeend','<article><b>0'+(i+1)+'</b><h3>'+name+'</h3><p>'+desc+'</p><a href="https://ravenadv.biz/services.html#'+hash+'">Learn more <svg><use href="#arr"/></svg></a></article>'))
-const money=n=>n.toLocaleString('en-US',{style:'currency',currency:'USD',maximumFractionDigits:2,minimumFractionDigits:0})
-function compare(){
-const costs=all('.offers article').map(a=>{
- const [net,total]=[...a.querySelectorAll('input')].map(i=>i.checkValidity()?Math.round(i.valueAsNumber*100):NaN)
- const diff=total>=net?total-net:NaN;a.querySelector('output').textContent=isFinite(diff)?money(diff/100):'Check values';return diff})
-const d=costs[0]-costs[1];$('#difference').textContent=!isFinite(d)?'Enter positive amounts with payback at least equal to cash received.':d===0?'Both dollar costs are equal.':'Offer '+(d>0?'B':'A')+' costs '+money(Math.abs(d)/100)+' less in total dollars.'}
-function reset(){$('.offers').innerHTML=['A','B'].map((n,i)=>'<article><h3>Offer '+n+'</h3>'+['Cash received ($)','Total payback ($)'].map((l,j)=>'<label>'+l+'<input type="number" min="0.01" step="0.01" max="999999999" required inputmode="decimal" value="'+(j?32000+i*1500:25000)+'"></label>').join('')+'Dollar cost<output></output></article>').join('');compare()}
-reset();$('.reset').onclick=reset;$('.offers').oninput=compare
+const dollars=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'})
+const fields=all('#refi input')
+function estimate(){
+ const valid=fields.every(i=>i.validity.valid)
+ const [amount,current,annual,years]=fields.map(i=>i.valueAsNumber)
+ const rate=annual/1200, months=years*12
+ const payment=rate?amount*rate/-Math.expm1(-months*Math.log1p(rate)):amount/months
+ const delta=Math.round(payment*100)-Math.round(current*100)
+ $('#estimate').textContent=valid?dollars.format(payment):'—'
+ $('#change').textContent=!valid?'Check the highlighted fields. Use 1–30 whole years and a rate of 0–60%.':delta===0?'Same monthly payment':dollars.format(Math.abs(delta)/100)+(delta<0?' less':' more')+' each month'
+}
+$('#refi').oninput=estimate
+$('.reset').onclick=()=>{for(const i of fields)i.value=i.defaultValue;estimate()}
+estimate()
+const cities=$('#cities')
+function slide(dir){
+ const edge=cities.scrollWidth-cities.clientWidth
+ const step=cities.children[1].offsetLeft-cities.children[0].offsetLeft
+ const x=cities.scrollLeft
+ cities.scrollTo({left:dir>0&&x>=edge-2?0:dir<0&&x<=2?edge:x+dir*step,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'})
+}
+$('#prevCity').onclick=()=>slide(-1)
+$('#nextCity').onclick=()=>slide(1)
 let enabled=false,track=navigator.globalPrivacyControl!==true&&navigator.doNotTrack!=='1',lastSeen=0,section='home',busy=false,session=''
 try{track=track&&localStorage.ravenVisits!=='off';session=sessionStorage.ravenTab||crypto.randomUUID();sessionStorage.ravenTab=session}catch{session=crypto.randomUUID()}
 const desk=$('#desk'),msg=$('#reply'),tabs=all('.tabs button')
-const guide=[["How to apply","Start online, then prepare your last three months of business bank statements and month-to-date activity.","Apply now","https://app.omniphone.app/funding"],["Compare costs","Use cash received after fees and total payback to compare two offers. Check payment timing with an advisor.","Open calculator","#compare"],["Funding types","Explore working capital, equipment, receivables and other options with Raven.","View options","#options"],["Talk to a person","Book a free 30-minute conversation or use the contact controls below.","Book a call","https://calendly.com/maxim-ravenadv/30min"]];guide.forEach(([q,a,label,url])=>{let b=document.createElement("button");b.textContent=q;b.onclick=()=>{let l=document.createElement("a");l.href=url;l.textContent=label;l.onclick=()=>desk.close();$("#answer").replaceChildren(a+" ",l)};$("#answers").append(b)})
+const guide=[["How to apply","Start online, then prepare your last three months of business bank statements and month-to-date activity.","Apply now","https://app.omniphone.app/funding"],["Refinance a property","Estimate principal and interest on a new commercial mortgage and compare it with your current payment.","Open calculator","#compare"],["Funding types","Explore working capital, equipment, receivables and other options with Raven.","View options","#options"],["Talk to a person","Book a free 30-minute conversation or use the contact controls below.","Book a call","https://calendly.com/maxim-ravenadv/30min"]];guide.forEach(([q,a,label,url])=>{let b=document.createElement("button");b.textContent=q;b.onclick=()=>{let l=document.createElement("a");l.href=url;l.textContent=label;l.onclick=()=>desk.close();$("#answer").replaceChildren(a+" ",l)};$("#answers").append(b)})
 function tab(i){tabs.forEach((t,k)=>t.classList.toggle('on',i===k));$('#talk').hidden=i===1;$('#request').hidden=i===0;msg.textContent=''}
 tabs.forEach((t,i)=>t.onclick=()=>tab(i))
 function open(i){tab(i);desk.showModal();if(enabled)poll()}

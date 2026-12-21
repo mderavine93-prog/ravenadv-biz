@@ -1,0 +1,50 @@
+.ra{--ink:#092f26;--mint:#a2f0ce;--accent:#00684b;color:var(--ink);font:16px/1.55 system-ui,sans-serif;max-width:1180px;margin:auto;padding:52px 5vw;box-sizing:content-box}
+.ra *{box-sizing:border-box}
+.ra a{color:inherit;text-decoration:none}
+.ra a:focus-visible,.ra button:focus-visible,.ra input:focus-visible{outline:3px solid #12ac74;outline-offset:3px}
+.ra h1,.ra h2,.ra h3,.ra p{margin:0;letter-spacing:normal;color:inherit;font-family:inherit}
+.ra h1,.ra h2,.ra h3{font-weight:730;line-height:1.09;letter-spacing:-.045em}
+.ra h1{font-size:clamp(34px,4.6vw,66px);max-width:22ch;margin:16px 0 24px;text-wrap:balance}
+.ra h2{font-size:clamp(25px,2.8vw,38px);margin:20px 0}
+.ra h3{font-size:clamp(21px,2vw,27px);margin:14px 0}
+.ra .tag{font:bold 12px/1.4 system-ui;letter-spacing:.11em;text-transform:uppercase;color:var(--accent);display:block}
+.ra .feature,.ra .math{background:radial-gradient(ellipse at top right,#126c54,transparent 65%),#062d25;color:white;padding:clamp(21px,4vw,54px);border-radius:24px;margin:22px 0 32px}
+.ra .feature{display:grid;grid-template-columns:3fr 2fr;gap:32px;align-items:center}
+.ra .feature .tag,.ra .math .tag,.ra .feature strong,.ra output{color:var(--mint)}
+.ra .feature p,.ra .math p{font-size:17px;color:#ecfaf6}
+.ra .visual{display:grid;gap:18px;border-radius:18px;background:#ffffff0a;border:1px solid #ffffff30;padding:24px}
+.ra .visual strong,.ra output{display:block;font:bold clamp(30px,3.7vw,54px)/1.1 system-ui;letter-spacing:-.04em;overflow-wrap:anywhere}
+.ra .bar{display:flex;align-items:end;gap:6px;height:68px}
+.ra .bar i{flex:1;border-radius:4px;background:linear-gradient(#a8f7ce,#139267)}
+.ra .go,.ra button{display:inline-flex;align-items:center;justify-content:center;background:#a2f0ce;color:#083128;font:650 15px/1.3 system-ui;border:none;border-radius:12px;min-height:46px;padding:12px 19px;cursor:pointer;margin:20px 0 0;text-decoration:none}
+.ra .go:hover,.ra button:hover{background:#caf9df}
+.ra .shelf{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px;margin-top:20px}
+.ra .tile{display:flex;flex-direction:column;align-items:start;gap:10px;padding:24px;border:1px solid #cee3d9;background:linear-gradient(140deg,#f1fbf5,white);color:var(--ink);border-radius:19px}
+.ra .tile:hover{border-color:#058b61;box-shadow:0 10px 28px #082c2012}
+.ra .tile p{font-size:16px;line-height:1.5;margin-bottom:16px}
+.ra .tile b{margin-top:auto;color:var(--accent);font-size:14px}
+.ra .row{display:flex;gap:14px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+.ra input,.ra select{background:white;border:1px solid #b2cfc1;border-radius:10px;min-width:0;max-width:100%;padding:14px;font:16px system-ui;color:#082c20;margin:0}
+.ra input[type=search]{flex:1;min-width:min(260px,100%)}
+.ra .row select{flex:1}
+.ra .row button{margin:0}
+.ra .count{margin:18px 0 0;color:#3f6558;font-size:15px}
+.ra [hidden]{display:none!important}
+.ra .story{max-width:760px;margin:auto}
+.ra .story>p{font-size:clamp(17px,1.6vw,20px);line-height:1.7;margin:0 0 22px}
+.ra .story .lead{font-size:clamp(20px,2vw,25px);letter-spacing:-.02em}
+.ra .story h2{margin-top:36px}
+.ra .story a:not(.go),.ra .readall{font-weight:650;text-decoration:underline;text-underline-offset:4px}
+.ra .story .crumb{margin:0 0 36px;font-size:15px}
+.ra .story .example{background:#e8f7f0;padding:21px;border-radius:16px;font-size:17px}
+.ra .inputs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;align-items:end;margin:22px 0}
+.ra .math label{font:550 14px/1.4 system-ui;color:white;margin:0}
+.ra .math input{margin-top:8px;width:100%}
+.ra .math output{font-size:clamp(25px,3vw,36px)}
+.ra .math small,.ra .story .disclose{display:block;font-size:14px;line-height:1.6;margin:16px 0;color:inherit}
+.ra .story .disclose{color:#486259}
+.ra .math button{margin:0;background:transparent;border:1px solid #ffffff50;color:white}
+.ra .story .go{margin:0 0 16px}
+.ra .story footer{display:block;padding:20px 0;background:transparent;color:var(--ink);border-top:1px solid #cfdfda}
+@media(max-width:720px){.ra{padding:34px 5vw}.ra .feature{grid-template-columns:1fr;gap:16px}.ra .visual{display:flex;align-items:center;padding:14px}.ra .visual .bar{display:none}.ra .inputs{grid-template-columns:1fr}.ra .row select{width:100%}.ra .shelf{grid-template-columns:1fr}}
+@media print{.ra .go,.ra .crumb,.ra button,.ra .shelf{display:none}.ra .math,.ra .math *{background:white;color:black!important}}

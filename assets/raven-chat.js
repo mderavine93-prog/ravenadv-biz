@@ -20,7 +20,7 @@
   var SESSION_DISMISSED_KEY = 'rcReceptionistDismissed_20261226e';
   var SESSION_SHOWN_KEY = 'rcReceptionistShown_20261226e';
 
-  var ASSET_V = '?v=20261226e';
+  var ASSET_V = '?v=20261226f';
   var VOICE_BASE = '/assets/receptionist-voice/';
 
   /* Phase 2 swappable engine configuration (default: 'guided') */
@@ -204,6 +204,9 @@
   } catch (e) {}
 
   var launcher, greetCard, panel, msgs, chips, input, micBtn, speakerBtn, listenBar, listenText;
+  var offerCue = null, offerCueTimer = null, offerVisualTimer = null, offerTapSeen = false;
+  var omniWasOpened = false, offerGreetPlayedAt = 0, offerGreetPlaying = false;
+  var hideOfferCue = function () {}, offerGreetingActive = function () { return false; };
   var waveStage, waveCanvas, waveCtx, stageStatusText, greetStageSlot, panelStageSlot;
 
   function gaEvent(name, params) {
@@ -1470,6 +1473,8 @@
     lastFocus = document.activeElement;
     hideGreeting(true);
     hideExitNudge();
+    omniWasOpened = true;
+    hideOfferCue();
     if (launcher) launcher.classList.add('rc-hidden');
     panel.classList.add('rc-open');
     mountStageIn(panelStageSlot);
@@ -1505,7 +1510,7 @@
           if (mode === 'talk') setTimeout(startListening, 300);
         } else {
           renderChips(openingChips());
-          addBotMessage(GREETING.text, GREETING.clip, mode === 'talk');
+          addBotMessage(GREETING.text, offerGreetingActive() ? null : GREETING.clip, mode === 'talk');
         }
         var rg0 = returningGreeting();
         if (rg0) addNotice(rg0);
@@ -2740,10 +2745,11 @@
     /* Small launcher button */
     launcher = el('button', 'rc-launcher');
     launcher.type = 'button';
-    launcher.setAttribute('aria-label', "Open Omni, Raven Advance assistant");
+    launcher.setAttribute('aria-label', "Talk to Me: open Omni, the Raven Advance AI assistant");
+    launcher.classList.add('rc-pulse');
     launcher.innerHTML =
       '<span class="rc-launcher-icon">' + BIRD_SVG + '</span>' +
-      '<span>Talk to Omni</span>' +
+      '<span class="rc-launcher-label">Talk to Me</span>' +
       '<span class="rc-launcher-dot" aria-hidden="true"></span>';
     launcher.addEventListener('click', function () { openPanel('launcher'); });
     document.body.appendChild(launcher);
@@ -2990,7 +2996,146 @@
       };
     };
 
-    /* Auto-popup after ~3s once per session, skipped on legal/terms/privacy pages */
+    /* ---------- v3 final (20261226f): Talk to Me launcher + guided offer cue ----------
+     Before the first tap: after 2s a quiet visual cue points to the bottom-right
+     "Talk to Me" button. 1s after the visitor's first tap/click anywhere (audio is
+     then unlocked), the offer cue appears and Max's cloned greeting.mp3 plays.
+     Never on /contact, legal pages, after Omni was opened, or after a dismissal. */
+  offerCue = null; offerCueTimer = null; offerVisualTimer = null; offerTapSeen = false;
+  var SS_OFFER_DONE = 'rcOmniOfferDone_v3f';
+
+  function isContactPath() { return /^\/contact(\.html|\/|$)/.test((location.pathname || '').toLowerCase()); }
+  function offerSuppressedPage() { return isExcludedPath() || isContactPath(); }
+  function offerDone() {
+    if (omniWasOpened) return true;
+    if (panel && panel.classList.contains('rc-open')) return true;
+    try {
+      if (sessionStorage.getItem(SS_OFFER_DONE) === '1') return true;
+      if (sessionStorage.getItem(SESSION_DISMISSED_KEY) === '1') return true;
+    } catch (e) {}
+    return false;
+  }
+  offerGreetingActive = function () {
+    if (!offerGreetPlayedAt) return false;
+    if (offerGreetPlaying && playbackEl && !playbackEl.paused) return true;
+    return (performance.now() - offerGreetPlayedAt) < 1500;
+  }
+  hideOfferCue = function () {
+    if (offerCueTimer) { clearTimeout(offerCueTimer); offerCueTimer = null; }
+    if (offerVisualTimer) { clearTimeout(offerVisualTimer); offerVisualTimer = null; }
+    if (offerCue) offerCue.classList.remove('rc-open');
+  }
+  function buildOfferCue() {
+    if (offerCue) return offerCue;
+    offerCue = el('div', 'rc-offer-cue');
+    offerCue.setAttribute('role', 'status');
+    offerCue.setAttribute('aria-live', 'polite');
+    offerCue.appendChild(el('p', 'rc-offer-cue-text'));
+    var go = el('button', 'rc-offer-cue-btn', 'Talk to Me');
+    go.type = 'button';
+    go.addEventListener('click', function () { openPanel('offer'); });
+    offerCue.appendChild(go);
+    var x = el('button', 'rc-offer-cue-x', '&times;');
+    x.type = 'button';
+    x.setAttribute('aria-label', 'Dismiss');
+    x.addEventListener('click', function () {
+      hideOfferCue();
+      try { sessionStorage.setItem(SS_OFFER_DONE, '1'); } catch (e) {}
+    });
+    offerCue.appendChild(x);
+    document.body.appendChild(offerCue);
+    return offerCue;
+  }
+  function showOfferCue(kind) {
+    if (offerSuppressedPage() || offerDone() || !launcher) return;
+    var c = buildOfferCue();
+    var es = lang === 'es';
+    var txt = c.querySelector('.rc-offer-cue-text');
+    var go = c.querySelector('.rc-offer-cue-btn');
+    if (kind === 'offer') {
+      txt.textContent = es
+        ? 'Hola, puedo ayudarte a encontrar lo que buscas. \u00bfCu\u00e1nto capital de trabajo necesitas? Toca H\u00e1blame y conversemos.'
+        : 'Hey, I can help you find what you\u2019re looking for. How much working capital are you looking for? Click Talk to Me and let\u2019s talk.';
+      go.hidden = false;
+      c.classList.add('rc-offer-cue-spoken');
+    } else {
+      txt.textContent = es
+        ? 'Bienvenido a Raven Advance. \u00bfNecesitas ayuda? Toca H\u00e1blame abajo a la derecha.'
+        : 'Welcome to Raven Advance. Need help? Click Talk to Me at the bottom right.';
+      go.hidden = true;
+      c.classList.remove('rc-offer-cue-spoken');
+    }
+    go.textContent = es ? 'H\u00e1blame' : 'Talk to Me';
+    c.classList.add('rc-open');
+  }
+  function playOfferGreeting() {
+    if (!preferredSpeak()) return;
+    try {
+      var a = ensurePlaybackElement();
+      stopSpeaking();
+      a.onended = function () { offerGreetPlaying = false; };
+      a.onerror = function () { offerGreetPlaying = false; };
+      a.src = VOICE_BASE + 'greeting.mp3' + ASSET_V;
+      try { a.playbackRate = speed; } catch (e) {}
+      lastClipId = 'greeting';
+      offerGreetPlayedAt = performance.now();
+      offerGreetPlaying = true;
+      var p = a.play();
+      if (p && typeof p.then === 'function') {
+        p.then(function () { try { window.__omniOfferGreetStarted = true; } catch (e) {} })
+         .catch(function () { offerGreetPlaying = false; });
+      }
+    } catch (e) { offerGreetPlaying = false; }
+  }
+  function isExcludedTapTarget(t) {
+    if (!t || !t.closest) return false;
+    if (t.closest('.rc-launcher, .rc-offer-cue, .rc-greet, .rc-panel, .rc-exit, [data-omni-open]')) return true;
+    if (t.closest('a[href^="tel:"], a[href^="mailto:"], a[href^="sms:"]')) return true;
+    if (t.closest('input, textarea, select, label, form, [contenteditable="true"]')) return true;
+    return false;
+  }
+  function onFirstTap(e) {
+    if (offerTapSeen) return;
+    if (offerSuppressedPage() || offerDone()) { offerTapSeen = true; return; }
+    if (isExcludedTapTarget(e.target)) return;
+    offerTapSeen = true;
+    if (offerVisualTimer) { clearTimeout(offerVisualTimer); offerVisualTimer = null; }
+    offerCueTimer = setTimeout(function () {
+      offerCueTimer = null;
+      if (offerDone()) return;
+      showOfferCue('offer');
+      playOfferGreeting();
+      try { sessionStorage.setItem(SS_OFFER_DONE, '1'); } catch (x) {}
+      gaOmni('omni_offer_cue', {});
+    }, 1000);
+  }
+  function setupOfferCue() {
+    if (!launcher) return;
+    var es0 = false;
+    try { es0 = localStorage.getItem(LS_LANG) === 'es'; } catch (e) {}
+    if (es0 || /^\/es(\/|$)/.test((location.pathname || '').toLowerCase())) {
+      var lab = launcher.querySelector('.rc-launcher-label');
+      if (lab) lab.textContent = 'H\u00e1blame';
+    }
+    document.querySelectorAll('[data-omni-open]').forEach(function (b) {
+      b.addEventListener('click', function (ev) {
+        ev.preventDefault();
+        openPanel('help-bar');
+      });
+    });
+    if (offerSuppressedPage()) return;
+    document.addEventListener('pointerdown', onFirstTap, { capture: true, passive: true });
+    document.addEventListener('click', onFirstTap, { capture: true, passive: true });
+    if (!offerDone()) {
+      offerVisualTimer = setTimeout(function () {
+        offerVisualTimer = null;
+        if (offerTapSeen || offerDone()) return;
+        showOfferCue('visual');
+      }, 2000);
+    }
+  }
+
+  /* Auto-popup greeting card replaced by the guided Talk to Me offer cue (v3 final) */
     var alreadyDismissed = false;
     var alreadyShown = false;
     try {
@@ -2998,9 +3143,7 @@
       alreadyShown = sessionStorage.getItem(SESSION_SHOWN_KEY) === '1';
     } catch (e) {}
 
-    if (!isExcludedPath() && !/^\/contact(\.html|\/|$)/.test((location.pathname || '').toLowerCase()) && !alreadyDismissed && !alreadyShown) {
-      greetTimer = setTimeout(showGreetingCard, 3000);
-    }
+    setupOfferCue();
 
     loadProfile();
     /* Restore preferences */

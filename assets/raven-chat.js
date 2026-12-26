@@ -10,7 +10,7 @@
   var PHONE_DISPLAY = '(202) 517-8731';
   var PHONE_TEL = 'tel:+12025178731';
   var APP_URL = 'https://app.omniphone.app/funding';
-  var CHAT_INBOX = 'maxim@ravenadv.org';
+  var CHAT_INBOX = 'sales@ravenadv.org';
   var SESSION_KEY = 'rcChatOpened';
 
   var BIRD =

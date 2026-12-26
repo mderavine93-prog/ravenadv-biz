@@ -780,3 +780,404 @@
   .rc-launcher.rc-pulse:not(.rc-hidden)::after { animation: none; opacity: .6; }
   .rc-offer-cue { transition: none; }
 }
+
+/* ==========================================================================
+   Omni v4 (20261226g): Mobile-First Bottom Sheet, Raven Green & Gold Branding,
+   Funding Path, Readiness Gauge, Brief, Ref Code, 30x Live Co-Browsing & Split-Dock
+   ========================================================================== */
+.rc-sheet-handle {
+  display: none;
+  width: 42px;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(250, 246, 238, 0.45);
+  margin: 7px auto 2px;
+  flex: 0 0 auto;
+}
+.rc-consult-wrap {
+  flex: 0 0 auto;
+  background: #092c23;
+  border-bottom: 1px solid rgba(201, 164, 92, 0.45);
+}
+.rc-consult-wrap .rc-consult {
+  background: transparent;
+  border-bottom: 0;
+  padding-bottom: 4px;
+}
+.rc-ref-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 12px 7px;
+  font-size: 11.5px;
+  color: #d8e8df;
+}
+.rc-ref-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(201, 164, 92, 0.22);
+  border: 1px solid #c9a45c;
+  color: #f6e3b4;
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: .04em;
+}
+
+/* Mobile-First Full-Width Bottom Sheet (<= 640px) */
+@media (max-width: 640px) {
+  .rc-sheet-handle { display: block; }
+  .rc-panel {
+    left: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    width: 100% !important;
+    max-width: 100vw !important;
+    height: min(88dvh, calc(100dvh - 14px)) !important;
+    max-height: calc(100dvh - 14px) !important;
+    border-radius: 20px 20px 0 0 !important;
+    border-bottom: 0 !important;
+    padding-bottom: env(safe-area-inset-bottom) !important;
+    box-sizing: border-box;
+  }
+  .rc-panel .rc-head {
+    background: #092c23;
+    padding: 6px 10px 8px;
+  }
+  .rc-panel .rc-wave-stage {
+    height: 76px;
+  }
+  .rc-toolbar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    gap: 6px;
+    padding: 7px 10px;
+  }
+  .rc-inputrow {
+    padding-bottom: calc(9px + env(safe-area-inset-bottom));
+  }
+}
+
+/* Live Personalized Funding Path Card (inside Omni & on Homepage) */
+.rc-path-card, .rc-score-card, .rc-brief-card, .rc-cb-card {
+  background: #ffffff;
+  border: 1.5px solid rgba(9, 44, 35, 0.16);
+  border-left: 4px solid #c9a45c;
+  border-radius: 14px;
+  padding: 12px 13px;
+  max-width: 94%;
+  width: 100%;
+  color: #0e1a2b;
+  font-size: 13px;
+  line-height: 1.45;
+  box-shadow: 0 4px 16px rgba(9, 44, 35, 0.08);
+  box-sizing: border-box;
+}
+.rc-path-head, .rc-score-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.rc-path-eyebrow, .rc-cb-card-eyebrow {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: #007a4b;
+}
+.rc-path-card .rc-ref-pill, .rc-score-card .rc-ref-pill, .rc-brief-card .rc-ref-pill {
+  background: #092c23;
+  color: #f6e3b4;
+}
+.rc-path-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin-bottom: 7px;
+  font-size: 12.5px;
+}
+.rc-path-sub { margin-bottom: 6px; font-size: 12.5px; }
+.rc-path-docs {
+  margin: 4px 0 10px 18px;
+  padding: 0;
+  font-size: 12.5px;
+}
+.rc-path-docs li { margin: 3px 0; }
+.rc-path-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 8px;
+}
+.rc-path-actions .rc-cta {
+  flex: 1 1 130px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 10px;
+  font-size: 12.5px;
+}
+.rc-path-disc {
+  margin: 8px 0 0;
+  font-size: 11px;
+  color: #4b5a6e;
+  line-height: 1.35;
+}
+.omni-live-path-mount {
+  max-width: 920px;
+  margin: 14px auto 0;
+  padding: 0 16px;
+  box-sizing: border-box;
+}
+.rc-path-home {
+  max-width: 100%;
+  border-color: #092c23;
+  background: linear-gradient(180deg, #ffffff 0%, #f6fbf8 100%);
+}
+
+/* 30-Second File Readiness SVG Gauge */
+.rc-gauge-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin: 4px 0 8px;
+}
+.rc-gauge-svg {
+  width: 164px;
+  height: 96px;
+  display: block;
+}
+.rc-gauge-arc {
+  transition: stroke-dashoffset 0.8s cubic-bezier(.22, 1, .36, 1);
+}
+.rc-gauge-num {
+  font-size: 26px;
+  font-weight: 800;
+  fill: #092c23;
+}
+.rc-gauge-sub {
+  font-size: 8.5px;
+  font-weight: 800;
+  letter-spacing: .06em;
+  fill: #4b5a6e;
+}
+.rc-score-tier {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #092c23;
+  margin-top: 2px;
+}
+.rc-score-tips {
+  background: #f5faf7;
+  border-radius: 10px;
+  padding: 8px 10px;
+  font-size: 12.5px;
+}
+.rc-score-tips ul { margin: 4px 0 0 16px; padding: 0; }
+.rc-score-tips li { margin: 3px 0; }
+
+/* 1-Page Funding Brief Email Opt-In */
+.rc-brief-desc { margin: 0 0 8px; font-size: 13px; }
+.rc-brief-email-box {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(9, 44, 35, 0.12);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.rc-brief-email-lbl { font-size: 12px; font-weight: 700; color: #092c23; }
+
+/* 30x Live Co-Browsing: Spotlight Ring + Callout + Co-Fill + Mobile Split-Dock */
+.rc-cb-card-title { font-size: 14px; font-weight: 800; color: #092c23; margin: 2px 0 4px; }
+.rc-cb-card-text { margin: 0 0 8px; font-size: 12.5px; color: #2b3a4a; }
+
+.rc-cb-ring {
+  position: fixed;
+  z-index: 99990;
+  pointer-events: none;
+  border: 3px solid #c9a45c;
+  border-radius: 14px;
+  box-shadow: 0 0 0 9999px rgba(9, 24, 19, 0.58), 0 0 28px rgba(201, 164, 92, 0.85);
+  opacity: 0;
+  transition: top .22s ease, left .22s ease, width .22s ease, height .22s ease, opacity .2s ease;
+}
+.rc-cb-ring.rc-cb-active { opacity: 1; }
+
+.rc-cb-callout {
+  position: fixed;
+  z-index: 99995;
+  width: min(340px, calc(100vw - 20px));
+  background: #092c23;
+  color: #faf6ee;
+  border: 2px solid #c9a45c;
+  border-radius: 16px;
+  padding: 12px 14px;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.42);
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(6px);
+  transition: opacity .2s ease, transform .2s ease;
+  box-sizing: border-box;
+}
+.rc-cb-callout.rc-cb-active {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(0);
+}
+.rc-cb-callout.rc-cb-mobile-top {
+  width: auto;
+  padding: 10px 12px;
+}
+.rc-cb-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.rc-cb-badge {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: #f6e3b4;
+}
+.rc-cb-x {
+  width: 44px;
+  height: 44px;
+  border: 0;
+  background: transparent;
+  color: #faf6ee;
+  font-size: 22px;
+  cursor: pointer;
+  margin: -8px -8px -8px 0;
+}
+.rc-cb-title { font-size: 15px; font-weight: 800; color: #ffffff; margin-bottom: 4px; }
+.rc-cb-text { margin: 0 0 10px; font-size: 13px; line-height: 1.4; color: #e2efe8; }
+.rc-cb-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.rc-cb-btn {
+  min-height: 44px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  border: 1.5px solid rgba(201, 164, 92, 0.75);
+  background: transparent;
+  color: #faf6ee;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.rc-cb-btn.rc-cb-primary {
+  background: #c9a45c;
+  color: #092c23;
+  border-color: #c9a45c;
+}
+
+/* Live Calculator & Form Co-Fill Indicator + 1-Tap Undo */
+.rc-cofill-highlight {
+  outline: 2.5px solid #c9a45c !important;
+  box-shadow: 0 0 0 4px rgba(201, 164, 92, 0.28) !important;
+  background-color: #fffdf5 !important;
+}
+.rc-cofill-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #092c23;
+  color: #f6e3b4;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+.rc-cofill-undo {
+  min-height: 28px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid #c9a45c;
+  background: #c9a45c;
+  color: #092c23;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+/* Mobile Split-Dock Mode (<= 640px) when Spotlight is Active */
+.rc-panel.rc-split-dock {
+  height: auto !important;
+  max-height: none !important;
+  border-radius: 18px 18px 0 0 !important;
+  background: #092c23 !important;
+}
+.rc-panel.rc-split-dock > :not(.rc-split-bar) {
+  display: none !important;
+}
+.rc-split-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+  background: #092c23;
+  color: #faf6ee;
+}
+.rc-split-bar[hidden] { display: none !important; }
+.rc-split-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 700;
+}
+.rc-split-title {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rc-split-btns {
+  display: flex;
+  gap: 6px;
+}
+.rc-split-btn {
+  flex: 1 1 0;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  border: 1.5px solid rgba(201, 164, 92, 0.75);
+  background: transparent;
+  color: #faf6ee;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 800;
+  text-decoration: none;
+  cursor: pointer;
+  padding: 0 8px;
+}
+.rc-split-btn.rc-split-next, .rc-split-btn.rc-split-call {
+  background: #c9a45c;
+  color: #092c23;
+  border-color: #c9a45c;
+}
+
+@media (max-width: 640px) {
+  .rc-panel.rc-open {
+    left: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    width: 100% !important;
+    transform: translateY(0) !important;
+  }
+  .rc-panel button, .rc-panel a {
+    min-height: 44px;
+    box-sizing: border-box;
+  }
+}

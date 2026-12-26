@@ -20,7 +20,7 @@
   var SESSION_DISMISSED_KEY = 'rcReceptionistDismissed_20261226e';
   var SESSION_SHOWN_KEY = 'rcReceptionistShown_20261226e';
 
-  var ASSET_V = '?v=20261226f';
+  var ASSET_V = '?v=20261226g';
   var VOICE_BASE = '/assets/receptionist-voice/';
 
   /* Phase 2 swappable engine configuration (default: 'guided') */
@@ -1148,7 +1148,11 @@
       sms_opt_in: true,
       sms_consent_version: 'ravenadv-receptionist-2026-12-26',
       page_path: location.pathname,
-      source: 'ravenadv.biz voice wave assistant',
+      ref_code: getRefCode(),
+      readiness_score: data.readinessScore || null,
+      rescue_lane: data.rescueLane || '',
+      urgency: data.urgency || profile.urgency || '',
+      source: 'ravenadv.biz voice wave assistant v4',
       turnstile_token: token
     };
 
@@ -1386,6 +1390,11 @@
 
   function handleGuidedInputV2(text) {
     if (flow === 'callback') { handleCallback(text); saveState(); return; }
+    if (flow === 'score') { handleReadinessScore(text); saveState(); return; }
+    if (flow === 'rescue_bank') { handleRescueBank(text); saveState(); return; }
+    if (flow === 'rescue_mca') { handleRescueMca(text); saveState(); return; }
+    if (flow === 'brief_email') { handleBriefEmail(text); saveState(); return; }
+    if (handleV4Trigger(text)) { saveState(); return; }
     noteHighIntent(text);
     if (handleTriageInput(text)) { saveState(); return; }
     var action = isActionLabel(text);
@@ -1411,6 +1420,8 @@
       return;
     }
     handleGuidedInput(text);
+    updateFundingPath();
+    triggerLiveCofill();
     saveState();
   }
 
@@ -1601,7 +1612,7 @@
     en: {
       placeholder: 'Type or tap mic to speak…', ready: 'Ready', speaking: 'Speaking…', listening: 'Listening…', thinking: 'Thinking…',
       listenHint: 'Listening… speak your answer', micOff: 'Mic off',
-      quiz: 'Find my funding fit', calc: 'Calculator', book: 'Book a call', checklist: 'Checklist', cont: 'Continue my request', fresh: 'Start fresh',
+      quiz: 'Find my funding fit', score: 'Readiness Score', rescue_bank: 'Bank Said No', rescue_mca: 'MCA Relief', cobrowse: 'Guide Me', brief: 'Funding Brief', calc: 'Calculator', book: 'Book a call', checklist: 'Checklist', cont: 'Continue my request', fresh: 'Start fresh',
       resumeNote: 'Welcome back. We picked up where you left off.',
       followups: ['What documents do I need?', 'How does the process work?', 'Book a call'],
       quizIntro: 'Quick fit check: 4 short questions. I’ll summarize what to discuss with a specialist. No promises, just a starting point.',
@@ -1632,7 +1643,7 @@
     es: {
       placeholder: 'Escribe o toca el micrófono…', ready: 'Listo', speaking: 'Hablando…', listening: 'Escuchando…', thinking: 'Pensando…',
       listenHint: 'Escuchando… di tu respuesta', micOff: 'Apagar mic',
-      quiz: 'Encontrar mi opción', calc: 'Calculadora', book: 'Agendar llamada', checklist: 'Lista gratis', cont: 'Continuar mi solicitud', fresh: 'Empezar de nuevo',
+      quiz: 'Encontrar mi opción', score: 'Puntaje de Archivo', rescue_bank: 'Banco Dijo No', rescue_mca: 'Alivio MCA', cobrowse: 'Guíame', brief: 'Resumen 1-Pág', calc: 'Calculadora', book: 'Agendar llamada', checklist: 'Lista gratis', cont: 'Continuar mi solicitud', fresh: 'Empezar de nuevo',
       resumeNote: 'Bienvenido de nuevo. Continuamos donde lo dejaste.',
       followups: ['¿Qué documentos necesito?', '¿Cómo funciona el proceso?', 'Agendar llamada'],
       quizIntro: 'Revisión rápida: 4 preguntas cortas. Te resumo qué conversar con un especialista. Sin promesas, solo un punto de partida.',
@@ -2142,6 +2153,7 @@
   function buildLeadSummary() {
     var lines = [
       'Omni website assistant summary',
+      'Reference code: ' + getRefCode(),
       'Request type: ' + leadKind,
       'Funding amount: ' + (data.amount || 'Not provided'),
       'Business type: ' + (data.biz || 'Not provided'),
@@ -2150,6 +2162,9 @@
       'Use of funds: ' + (data.use || 'Not provided')
     ];
     if (data.callback) lines.push('Callback preference: ' + data.callback);
+    if (data.readinessScore != null) lines.push('File Readiness Score: ' + data.readinessScore + '/100');
+    if (data.rescueLane) lines.push('Rescue lane: ' + data.rescueLane);
+    if (data.mcaPositions) lines.push('Active MCA positions: ' + data.mcaPositions + (data.mcaWeekly ? ' (~' + data.mcaWeekly + '/wk)' : ''));
     lines.push('Consultant brief: urgency=' + (urgencyLabel(data.urgency || profile.urgency) || 'not stated') + '; situation=' + (situationLabel(data.situation || profile.situation || pageSituation()) || 'not stated') + '; industry=' + (data.biz || profile.businessType || 'not stated') + '; amount=' + (data.amount || profile.amount || 'not stated'));
     if (quiz && quiz.amount) lines.push('Quiz: ' + [quiz.amount, quiz.rev, quiz.time, quiz.use].join(' / '));
     if (questionsAsked.length) lines.push('Questions asked: ' + questionsAsked.slice(-8).join(' | '));
@@ -2207,7 +2222,8 @@
       need: mapNeed(data.use), message: buildLeadSummary(),
       monthlyRevenue: mapMonthlyRevenue(data.rev), timeInBusiness: mapTimeInBusiness(data.time),
       consent: true, sms_opt_in: kind !== 'checklist', sms_consent_version: 'ravenadv-receptionist-2026-12-26',
-      page_path: location.pathname, source: 'ravenadv.biz Omni assistant (' + kind + ')', turnstile_token: token
+      ref_code: getRefCode(), readiness_score: data.readinessScore || null, rescue_lane: data.rescueLane || '', urgency: data.urgency || profile.urgency || '',
+      page_path: location.pathname, source: 'ravenadv.biz Omni v4 (' + kind + ')', turnstile_token: token
     };
     fetch(LEAD_ENDPOINT, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
       .then(function (res) { if (!res.ok) throw new Error('status'); leadDone('api', kind); })
@@ -2242,6 +2258,7 @@
       t('followups').forEach(function (f) { if (chips.indexOf(f) < 0) chips.push(f); });
       if (!ended && stepIndex < STEPS.length) chips.push(t('cont'));
       renderChips(chips.slice(0, 5));
+      offerCobrowseForQuery(text);
       if (!isSpeakingNow) setStageStatus(listening ? 'listening' : 'idle');
       saveState();
       return true;
@@ -2464,13 +2481,14 @@
   }
   function openingChips() {
     var es = lang === 'es';
-    var base = (stepChips(STEPS[0]) || []).slice();
-    var sit = pageSituation();
-    var extra = [];
-    if (sit) extra.push(L(SITUATIONS[sit]));
-    extra.push(L(URGENCY.week));
-    if (!sit) extra.push(es ? 'El banco me rechazó' : 'Bank turned me down');
-    extra.push(es ? 'Hablar con un consultor' : 'Talk to a consultant');
+    var base = (stepChips(STEPS[0]) || []).slice(0, 4);
+    var extra = [
+      es ? 'Banco Dijo No' : 'Bank Said No',
+      es ? 'Alivio MCA' : 'MCA Relief',
+      es ? 'Puntaje de Archivo (30s)' : '30s Readiness Score',
+      es ? 'Guíame en esta página' : 'Guide me on this page',
+      es ? 'Hablar con un consultor' : 'Talk to a consultant'
+    ];
     return base.concat(extra);
   }
   function matchUrgency(text) {
@@ -2706,7 +2724,7 @@
     consultBar.setAttribute('aria-label', 'Talk to a consultant');
     consultCall = el('a', 'rc-consult-call', phoneIcon() + '<span>Call Consultant Now</span>');
     consultCall.href = PHONE_TEL;
-    consultCall.addEventListener('click', function () { gaOmni('omni_call_consultant', { where: 'bar' }); });
+    consultCall.addEventListener('click', function () { gaOmni('omni_call_consultant', { where: 'bar', ref: getRefCode() }); showRefHandoffNotice('call'); });
     consultCb = el('button', 'rc-consult-cb', 'Request 10-Min Callback');
     consultCb.type = 'button';
     consultCb.addEventListener('click', function () {
@@ -2718,8 +2736,13 @@
     consultBar.appendChild(consultCall);
     consultBar.appendChild(consultCb);
     consultBar.appendChild(consultStatus);
+    var refStrip = el('div', 'rc-ref-strip');
+    refStrip.innerHTML = '<span class="rc-ref-label">Zero-repeat handoff</span><strong class="rc-ref-pill" id="rc-ref-code">' + esc(getRefCode()) + '</strong>';
+    var wrap = el('div', 'rc-consult-wrap');
+    wrap.appendChild(consultBar);
+    wrap.appendChild(refStrip);
     refreshConsultBar();
-    return consultBar;
+    return wrap;
   }
   function build() {
     /* Shared zero-GPU Voice Wave stage (moves seamlessly between greeting card and panel) */
@@ -2805,6 +2828,10 @@
     panel.setAttribute('role', 'dialog');
     panel.setAttribute('aria-label', "Omni, Raven Advance assistant");
 
+    panel.appendChild(el('div', 'rc-sheet-handle'));
+    splitBarEl = el('div', 'rc-split-bar');
+    splitBarEl.hidden = true;
+    panel.appendChild(splitBarEl);
     var head = el('div', 'rc-head');
     head.appendChild(el('div', 'rc-avatar', BIRD_SVG));
     head.appendChild(el('div', 'rc-head-text',
@@ -2901,7 +2928,7 @@
     toolbar = el('div', 'rc-toolbar');
     toolbar.setAttribute('role', 'toolbar');
     toolbar.setAttribute('aria-label', 'Omni tools');
-    [['quiz', startQuiz], ['calc', startCalc], ['book', startBook], ['checklist', startChecklist]].forEach(function (pair) {
+    [['score', startReadinessScore], ['rescue_bank', startRescueBank], ['rescue_mca', startRescueMca], ['cobrowse', startCobrowseTour], ['brief', openFundingBrief], ['calc', startCalc], ['book', startBook]].forEach(function (pair) {
       var b = el('button', 'rc-tool', esc(t(pair[0])));
       b.type = 'button';
       b.setAttribute('data-k', pair[0]);
@@ -3190,10 +3217,614 @@
     msgs.setAttribute('aria-label', 'Conversation');
   }
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', build);
-  } else {
+
+  /* ========================================================================
+     OMNI v4 (20261226g):
+     - 4-Digit Zero-Repeat Reference Code (RVN-XXXX)
+     - Live Personalized Funding Path (in-panel + homepage #omni-live-path-mount)
+     - 30-Second Funding Readiness Score (animated SVG File Readiness gauge)
+     - Urgency Rescue Lanes ("Bank Said No" & "MCA Relief")
+     - Instant Personalized 1-Page Funding Brief (Blob download + Print + Email opt-in)
+     - 30x Live Co-Browsing bridge (spotlight, cross-page handoff, live co-fill, mobile split-dock)
+     ======================================================================== */
+  var REF_STORAGE_KEY = 'rcOmniRefCode_v4';
+  var splitBarEl = null;
+  var pathCardEl = null;
+  var scoreState = { step: 0, tib: '', rev: '', stmts: '', pos: '', pts: 0 };
+
+  function getRefCode() {
+    if (data && data.refCode) return data.refCode;
+    var code = '';
+    try { code = sessionStorage.getItem(REF_STORAGE_KEY) || ''; } catch (e) {}
+    if (!/^RVN-\d{4}$/.test(code)) {
+      var n = Math.floor(1000 + Math.random() * 9000);
+      code = 'RVN-' + String(n);
+      try { sessionStorage.setItem(REF_STORAGE_KEY, code); } catch (e) {}
+    }
+    if (data) data.refCode = code;
+    if (profile) profile.refCode = code;
+    return code;
+  }
+
+  function showRefHandoffNotice(kind) {
+    var code = getRefCode();
+    var es = lang === 'es';
+    var msg = es
+      ? 'Menciona tu código ' + code + ' al llamar al ' + PHONE_DISPLAY + ' — el especialista ya tendrá tu resumen.'
+      : 'Mention ref ' + code + ' when calling ' + PHONE_DISPLAY + ' — your specialist will already have your brief.';
+    addNotice(msg);
+  }
+
+  function triggerLiveCofill() {
+    if (window.RavenCobrowse && typeof window.RavenCobrowse.applyCofill === 'function') {
+      try { window.RavenCobrowse.applyCofill(data, profile); } catch (e) {}
+    }
+  }
+
+  /* ---------- 2. Live Personalized Funding Path ---------- */
+  function computeFundingPath() {
+    var amt = data.amount || profile.amount || '';
+    var biz = data.biz || profile.businessType || '';
+    var urg = data.urgency || profile.urgency || '';
+    var sit = data.rescueLane || data.situation || profile.situation || '';
+    var score = data.readinessScore != null ? data.readinessScore : null;
+    if (!amt && !biz && !urg && !sit && score === null) return null;
+
+    var structures = [];
+    var bizLow = String(biz).toLowerCase();
+    if (sit === 'mca' || sit === 'rescue_mca') {
+      structures.push('MCA Consolidation / Refinance Review (third-party options)');
+      structures.push('Term-Stretch Working Capital Review');
+    } else if (sit === 'decline' || sit === 'rescue_bank') {
+      structures.push('Revenue-Based Working Capital (cash-flow focused)');
+      structures.push('Non-Bank Business Line of Credit');
+    } else {
+      structures.push('Working Capital / Operating Cash Flow');
+      structures.push('Business Line of Credit');
+    }
+    if (/truck|fleet|construct|equip|medical|auto|manufactur/i.test(bizLow) || /equip/i.test(String(data.use || ''))) {
+      structures.push('Equipment Financing');
+    }
+
+    var docs = [
+      '3 most recent full months of PDF business bank statements (all pages)',
+      'Government-issued photo ID',
+      'Voided business check'
+    ];
+    if (isHighAmount(amt)) docs.push('6 months business bank statements + YTD P&L (for larger requests)');
+    if (/truck|fleet|construct|equip|medical/i.test(bizLow) || /equip/i.test(String(data.use || ''))) {
+      docs.push('Equipment invoice or dealer quote');
+    }
+    if (sit === 'mca' || sit === 'rescue_mca') {
+      docs.push('Summary of current financing positions & payoff letters');
+    }
+
+    return {
+      refCode: getRefCode(),
+      amount: amt || 'To be confirmed',
+      business: biz || 'Your business',
+      urgency: urgencyLabel(urg) || 'Flexible timeline',
+      lane: sit === 'rescue_bank' || sit === 'decline' ? 'Bank Said No Rescue' : (sit === 'rescue_mca' || sit === 'mca' ? 'MCA Relief Review' : 'Standard Broker Match'),
+      score: score,
+      structures: structures.slice(0, 3),
+      docs: docs
+    };
+  }
+
+  function buildFundingPathHtml(fp, compact) {
+    return (
+      '<div class="rc-path-head">' +
+        '<span class="rc-path-eyebrow">Your Live Funding Path</span>' +
+        '<span class="rc-ref-pill">' + esc(fp.refCode) + '</span>' +
+      '</div>' +
+      '<div class="rc-path-meta">' +
+        '<span><b>Goal:</b> ' + esc(fp.amount) + '</span>' +
+        '<span><b>Business:</b> ' + esc(fp.business) + '</span>' +
+        (fp.score !== null ? '<span><b>File Readiness:</b> ' + fp.score + '/100</span>' : '') +
+      '</div>' +
+      '<div class="rc-path-sub"><b>Broker structures to compare:</b> ' + esc(fp.structures.join(' · ')) + '</div>' +
+      '<ul class="rc-path-docs">' + fp.docs.slice(0, compact ? 3 : 5).map(function (d) { return '<li>' + esc(d) + '</li>'; }).join('') + '</ul>' +
+      '<div class="rc-path-actions">' +
+        '<a class="rc-cta rc-cta-primary" href="' + PHONE_TEL + '">Call Consultant (' + esc(fp.refCode) + ')</a>' +
+        '<button type="button" class="rc-cta rc-cta-secondary" data-rc-open-brief>Download 1-Page Brief</button>' +
+        '<button type="button" class="rc-cta rc-cta-outline" data-omni-cobrowse="start">Guide Me</button>' +
+      '</div>' +
+      '<p class="rc-path-disc">Raven Advance is a commercial financing broker, not a lender. Third-party providers set all terms and underwriting decisions.</p>'
+    );
+  }
+
+  function updateFundingPath() {
+    var fp = computeFundingPath();
+    if (!fp) return;
+
+    var mount = document.getElementById('omni-live-path-mount');
+    if (mount) {
+      mount.hidden = false;
+      mount.innerHTML = '<div class="rc-path-card rc-path-home">' + buildFundingPathHtml(fp, false) + '</div>';
+      var hb = mount.querySelector('[data-rc-open-brief]');
+      if (hb) hb.addEventListener('click', function () { openPanel('brief'); openFundingBrief(); });
+    }
+
+    if (!msgs) return;
+    if (!pathCardEl || !pathCardEl.parentNode) {
+      var row = el('div', 'rc-row rc-bot');
+      pathCardEl = el('div', 'rc-path-card');
+      row.appendChild(pathCardEl);
+      msgs.appendChild(row);
+    }
+    pathCardEl.innerHTML = buildFundingPathHtml(fp, true);
+    var pb = pathCardEl.querySelector('[data-rc-open-brief]');
+    if (pb) pb.addEventListener('click', function () { openFundingBrief(); });
+    scrollDown();
+  }
+
+  /* ---------- 3. 30-Second Funding Readiness Score ---------- */
+  function startReadinessScore() {
+    flow = 'score';
+    scoreState = { step: 0, tib: '', rev: '', stmts: '', pos: '', pts: 0 };
+    gaOmni('omni_readiness_start', {});
+    var es = lang === 'es';
+    addBotMessage(es
+      ? 'Hagamos tu Puntaje de Preparación de Archivo en 30 segundos (4 toques). Esto mide qué tan listo está tu paquete de documentos — no es una promesa ni probabilidad de aprobación. Paso 1/4: ¿Cuánto tiempo lleva tu negocio operando?'
+      : 'Let’s run your 30-second File Readiness Score (4 quick taps). This measures how ready your file is — never an approval probability or guarantee. Step 1/4: How long have you been in business?', null, false);
+    renderChips(['Under 6 mo', '6–12 mo', '1–2 yrs', '2+ yrs']);
+  }
+
+  function handleReadinessScore(text) {
+    var s = String(text || '').toLowerCase();
+    if (scoreState.step === 0) {
+      scoreState.tib = text;
+      data.time = data.time || text;
+      scoreState.pts += /2\+|5\+|3|4/.test(s) ? 30 : /1–2|1-2/.test(s) ? 24 : /6–12|6-12/.test(s) ? 18 : 10;
+      scoreState.step = 1;
+      addBotMessage('Step 2/4: Roughly what is your average monthly business revenue?', null, false);
+      renderChips(['Under $10k', '$10k–$25k', '$25k–$75k', '$75k+']);
+      return;
+    }
+    if (scoreState.step === 1) {
+      scoreState.rev = text;
+      data.rev = data.rev || text;
+      scoreState.pts += /75k|100k/.test(s) ? 30 : /25k/.test(s) ? 25 : /10k/.test(s) ? 18 : 10;
+      scoreState.step = 2;
+      addBotMessage('Step 3/4: Do you have your last 3 months of full PDF business bank statements ready?', null, false);
+      renderChips(['Yes, ready now', 'Can pull today', 'Need to gather']);
+      return;
+    }
+    if (scoreState.step === 2) {
+      scoreState.stmts = text;
+      scoreState.pts += /yes|ready|sí|listo/.test(s) ? 25 : /today|hoy/.test(s) ? 18 : 8;
+      scoreState.step = 3;
+      addBotMessage('Step 4/4: How many active business financing positions do you currently have?', null, false);
+      renderChips(['None (0)', '1 position', '2–3 positions', '4+ stacked']);
+      return;
+    }
+    scoreState.pos = text;
+    scoreState.pts += /none|0/.test(s) ? 15 : /^1\b|1 pos/.test(s) ? 12 : /2|3/.test(s) ? 7 : 4;
+    var finalScore = Math.max(15, Math.min(100, scoreState.pts));
+    data.readinessScore = finalScore;
+    if (/2|3|4/.test(s)) { data.mcaPositions = text; }
+
+    var tips = [];
+    if (!/yes|ready|sí|listo/i.test(scoreState.stmts)) {
+      tips.push('Download full-page PDF business bank statements for the last 3 months (all pages, no screenshots).');
+    } else {
+      tips.push('Keep your 3 months of PDF bank statements handy so a specialist can review your file right away.');
+    }
+    if (/2|3|4/.test(s)) {
+      tips.push('List your current position balances and daily/weekly drafts so a specialist can evaluate refinance or relief options.');
+    } else {
+      tips.push('Keep your average daily balance steady and avoid NSFs or overdrafts before submitting.');
+    }
+    data.readinessTips = tips;
+    flow = null;
+    gaOmni('omni_readiness_complete', { score: finalScore });
+
+    renderReadinessGaugeCard(finalScore, tips);
+    updateFundingPath();
+    triggerLiveCofill();
+  }
+
+  function renderReadinessGaugeCard(score, tips) {
+    var radius = 52;
+    var halfCirc = Math.PI * radius;
+    var dashOffset = halfCirc * (1 - score / 100);
+    var tier = score >= 80 ? 'Strong File Readiness' : score >= 55 ? 'Good Starting File' : 'Needs Quick Prep';
+    var color = score >= 80 ? '#00a465' : score >= 55 ? '#c9a45c' : '#d97706';
+
+    var row = el('div', 'rc-row rc-bot');
+    var card = el('div', 'rc-score-card');
+    card.innerHTML =
+      '<div class="rc-score-head">' +
+        '<span>File Readiness Indicator</span>' +
+        '<span class="rc-ref-pill">' + esc(getRefCode()) + '</span>' +
+      '</div>' +
+      '<div class="rc-gauge-wrap">' +
+        '<svg class="rc-gauge-svg" viewBox="0 0 140 82" role="img" aria-label="File Readiness score ' + score + ' out of 100">' +
+          '<path class="rc-gauge-bg" d="M 18 70 A 52 52 0 0 1 122 70" fill="none" stroke="#e4e9e6" stroke-width="11" stroke-linecap="round"/>' +
+          '<path class="rc-gauge-arc" d="M 18 70 A 52 52 0 0 1 122 70" fill="none" stroke="' + color + '" stroke-width="11" stroke-linecap="round" stroke-dasharray="' + halfCirc.toFixed(1) + '" stroke-dashoffset="' + dashOffset.toFixed(1) + '"/>' +
+          '<text x="70" y="56" text-anchor="middle" class="rc-gauge-num">' + score + '</text>' +
+          '<text x="70" y="72" text-anchor="middle" class="rc-gauge-sub">/ 100 FILE READINESS</text>' +
+        '</svg>' +
+        '<div class="rc-score-tier">' + esc(tier) + '</div>' +
+      '</div>' +
+      '<div class="rc-score-tips"><b>Strengthen your package:</b><ul>' +
+        tips.map(function (tp) { return '<li>' + esc(tp) + '</li>'; }).join('') +
+      '</ul></div>' +
+      '<p class="rc-path-disc">File Readiness reflects document &amp; profile preparedness only — not an approval probability or guarantee. Raven Advance is a commercial financing broker; third-party providers make all underwriting decisions.</p>' +
+      '<div class="rc-path-actions">' +
+        '<button type="button" class="rc-cta rc-cta-secondary" data-rc-brief>Download 1-Page Brief</button>' +
+        '<a class="rc-cta rc-cta-primary" href="' + PHONE_TEL + '">Call Consultant (' + esc(getRefCode()) + ')</a>' +
+      '</div>';
+
+    var bBtn = card.querySelector('[data-rc-brief]');
+    if (bBtn) bBtn.addEventListener('click', function () { openFundingBrief(); });
+    row.appendChild(card);
+    msgs.appendChild(row);
+    renderChips(['Download Funding Brief', 'Request 10-Min Callback', 'Guide me on this page']);
+    scrollDown();
+  }
+
+  /* ---------- 4. Urgency Rescue Lanes ("Bank Said No" & "MCA Relief") ---------- */
+  function startRescueBank() {
+    flow = 'rescue_bank';
+    flowData = { step: 0 };
+    data.rescueLane = 'rescue_bank';
+    data.situation = 'decline';
+    profile.situation = 'decline';
+    saveProfile();
+    gaOmni('omni_rescue_bank_start', {});
+    addBotMessage('Getting turned down by a traditional bank is frustrating — especially when your business is bringing in real sales. Banks often say no over strict collateral or ratio rules even when non-bank third-party options may still fit. Two quick taps so a specialist can compare realistic broker options: What are your rough monthly business sales?', null, false);
+    renderChips(['Under $15k/mo', '$15k–$40k/mo', '$40k–$100k/mo', '$100k+/mo']);
+  }
+
+  function handleRescueBank(text) {
+    if (flowData.step === 0) {
+      data.rev = text;
+      flowData.step = 1;
+      addBotMessage('Got it. And how long has the business been operating?', null, false);
+      renderChips(['Under 6 mo', '6–12 mo', '1–2 yrs', '2+ yrs']);
+      return;
+    }
+    data.time = text;
+    flow = null;
+    addBotMessage('Thanks — with ' + data.rev + ' in monthly sales and ' + data.time + ' in business, a Raven Advance specialist can compare non-bank third-party options (like revenue-based working capital, lines of credit, or equipment financing) that weigh cash flow more heavily than traditional bank collateral. No guarantees, just straight options. Your handoff code is ' + getRefCode() + '.', null, false);
+    appendRescueActions('bank');
+    updateFundingPath();
+    triggerLiveCofill();
+  }
+
+  function startRescueMca() {
+    flow = 'rescue_mca';
+    flowData = { step: 0 };
+    data.rescueLane = 'rescue_mca';
+    data.situation = 'mca';
+    profile.situation = 'mca';
+    saveProfile();
+    gaOmni('omni_rescue_mca_start', {});
+    addBotMessage('Stacked daily or weekly payments can choke cash flow fast — you’re not alone, and it’s worth having a specialist look at the numbers cleanly. Two quick taps: How many active business financing positions do you currently have?', null, false);
+    renderChips(['1 position', '2 positions', '3 positions', '4+ positions']);
+  }
+
+  function handleRescueMca(text) {
+    if (flowData.step === 0) {
+      data.mcaPositions = text;
+      flowData.step = 1;
+      addBotMessage('Understood (' + text + '). Roughly how much is being pulled per week across those positions?', null, false);
+      renderChips(['Under $1,500/wk', '$1,500–$3,500/wk', '$3,500–$7,500/wk', '$7,500+/wk']);
+      return;
+    }
+    data.mcaWeekly = text;
+    flow = null;
+    addBotMessage('Got it — ' + data.mcaPositions + ' pulling around ' + data.mcaWeekly + '. A Raven Advance specialist can review your current payoff balances and bank statements to see if third-party restructuring, consolidation, or longer-term options realistically fit. No promises until underwriting reviews the file. Your handoff code is ' + getRefCode() + '.', null, false);
+    appendRescueActions('mca');
+    updateFundingPath();
+    triggerLiveCofill();
+  }
+
+  function appendRescueActions(lane) {
+    var row = el('div', 'rc-row rc-bot');
+    var box = el('div', 'rc-actions');
+    var callA = el('a', 'rc-cta rc-cta-primary', 'Call Consultant Now · Ref ' + esc(getRefCode()));
+    callA.href = PHONE_TEL;
+    var cbBtn = el('button', 'rc-cta rc-cta-secondary', 'Request 10-Min Callback');
+    cbBtn.type = 'button';
+    cbBtn.addEventListener('click', function () { startCallback('rescue_' + lane); });
+    var briefBtn = el('button', 'rc-cta rc-cta-outline', 'Download 1-Page Funding Brief');
+    briefBtn.type = 'button';
+    briefBtn.addEventListener('click', function () { openFundingBrief(); });
+    var guideBtn = el('button', 'rc-cta rc-cta-outline', lane === 'bank' ? 'Take me to Bank-Decline Guide &rarr;' : 'Spotlight Refinance Section &rarr;');
+    guideBtn.type = 'button';
+    guideBtn.addEventListener('click', function () {
+      if (!window.RavenCobrowse) return;
+      if (lane === 'bank') {
+        window.RavenCobrowse.navigateWithContext({
+          targetUrl: '/funding-after-bank-decline/',
+          targetSelector: 'main h1, section[id]',
+          title: 'Funding After a Bank Decline',
+          text: 'Here are the non-bank third-party broker paths our specialists compare after a bank turn-down.'
+        });
+      } else {
+        var cur = (location.pathname || '/').replace(/\/index\.html$/i, '/');
+        if (cur === '/') {
+          window.RavenCobrowse.spotlight('#compare', 'Refinance & MCA Relief Review', 'See how a specialist reviews stacked daily or weekly payments for realistic third-party options.', 0, 1);
+        } else {
+          window.RavenCobrowse.navigateWithContext({
+            targetUrl: '/#compare',
+            targetSelector: '#compare',
+            title: 'Refinance & MCA Relief Review',
+            text: 'See how a specialist reviews stacked daily or weekly payments for realistic third-party options.'
+          });
+        }
+      }
+    });
+    box.appendChild(callA);
+    box.appendChild(cbBtn);
+    box.appendChild(briefBtn);
+    box.appendChild(guideBtn);
+    row.appendChild(box);
+    msgs.appendChild(row);
+    scrollDown();
+  }
+
+  /* ---------- 5. Instant Personalized 1-Page Funding Brief ---------- */
+  function buildFundingBriefHtml() {
+    var fp = computeFundingPath() || {
+      refCode: getRefCode(),
+      amount: data.amount || 'To be confirmed',
+      business: data.biz || 'Business Owner',
+      urgency: urgencyLabel(data.urgency) || 'Standard',
+      lane: 'Commercial Financing Broker Consultation',
+      score: data.readinessScore != null ? data.readinessScore : null,
+      structures: ['Working Capital', 'Business Line of Credit', 'Equipment Financing'],
+      docs: [
+        '3 most recent full months of PDF business bank statements (all pages)',
+        'Government-issued photo ID',
+        'Voided business check'
+      ]
+    };
+    var today = new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+    var tips = (data.readinessTips && data.readinessTips.length) ? data.readinessTips : [
+      'Gather full-page PDF business bank statements (avoid mobile screenshots).',
+      'Have your target capital amount and timing ready for your specialist call.'
+    ];
+    return '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Raven Advance — 1-Page Funding Brief (' + esc(fp.refCode) + ')</title>' +
+      '<style>body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#0e1a2b;background:#fff;margin:0;padding:28px;line-height:1.5}' +
+      '.wrap{max-width:760px;margin:0 auto;border:2px solid #092c23;border-radius:14px;overflow:hidden}' +
+      '.hdr{background:#092c23;color:#faf6ee;padding:20px 24px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px}' +
+      '.hdr h1{margin:0;font-size:20px;color:#faf6ee}.ref{background:#c9a45c;color:#0e1a2b;font-weight:800;padding:6px 12px;border-radius:999px;font-size:14px}' +
+      '.sec{padding:18px 24px;border-bottom:1px solid #e2e8e4}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}' +
+      '.kv{background:#f5faf7;border:1px solid #dceee6;border-radius:10px;padding:10px 12px}.kv span{display:block;font-size:11px;text-transform:uppercase;color:#476056;font-weight:700}.kv b{font-size:15px}' +
+      'h2{margin:0 0 8px;font-size:15px;color:#092c23}ul{margin:6px 0 0 18px;padding:0}li{margin:4px 0}' +
+      '.ftr{background:#f7f4ec;padding:16px 24px;font-size:12px;color:#3d4d47}@media print{body{padding:0}.wrap{border:0}}</style></head>' +
+      '<body><div class="wrap"><div class="hdr"><div><h1>Raven Advance — Personalized Funding Brief</h1><div style="font-size:12.5px;opacity:.9">Prepared ' + esc(today) + ' &middot; Nationwide Commercial Financing Broker</div></div><div class="ref">Ref: ' + esc(fp.refCode) + '</div></div>' +
+      '<div class="sec"><div class="grid">' +
+        '<div class="kv"><span>Capital Goal</span><b>' + esc(fp.amount) + '</b></div>' +
+        '<div class="kv"><span>Business / Industry</span><b>' + esc(fp.business) + '</b></div>' +
+        '<div class="kv"><span>Timing / Lane</span><b>' + esc(fp.urgency) + ' · ' + esc(fp.lane) + '</b></div>' +
+        '<div class="kv"><span>File Readiness</span><b>' + (fp.score !== null ? (fp.score + ' / 100') : 'Run 30s Score in Omni') + '</b></div>' +
+      '</div></div>' +
+      '<div class="sec"><h2>Structures to Discuss with Your Specialist</h2><ul>' + fp.structures.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') + '</ul></div>' +
+      '<div class="sec"><h2>Exact Document Checklist</h2><ul>' + fp.docs.map(function (d) { return '<li>' + esc(d) + '</li>'; }).join('') + '</ul></div>' +
+      '<div class="sec"><h2>Package Strengtheners</h2><ul>' + tips.map(function (tp) { return '<li>' + esc(tp) + '</li>'; }).join('') + '</ul></div>' +
+      '<div class="ftr"><b>Direct Consultant Line:</b> (202) 517-8731 &middot; <b>Email:</b> sales@ravenadv.org &middot; Mention reference code <b>' + esc(fp.refCode) + '</b> so you never repeat yourself.<br><br>' +
+      '<b>Broker Disclosure:</b> Raven Advance LLC is a commercial financing broker, not a direct lender. This 1-page brief is for planning purposes only and is not a commitment, offer, or guarantee of approval. All financing options, rates, and terms are determined by independent third-party funding providers after underwriting.</div></div></body></html>';
+  }
+
+  function downloadFundingBrief() {
+    var code = getRefCode();
+    var html = buildFundingBriefHtml();
+    try {
+      var blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = 'Raven-Advance-Funding-Brief-' + code + '.html';
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(function () { a.remove(); URL.revokeObjectURL(url); }, 1000);
+      gaOmni('omni_brief_download', { ref: code });
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function openFundingBrief() {
+    var code = getRefCode();
+    var row = el('div', 'rc-row rc-bot');
+    var card = el('div', 'rc-brief-card');
+    card.innerHTML =
+      '<div class="rc-path-head"><span class="rc-path-eyebrow">1-Page Funding Brief</span><span class="rc-ref-pill">' + esc(code) + '</span></div>' +
+      '<p class="rc-brief-desc">Your personalized summary (capital goal, timing, structures to discuss, exact doc checklist, and ref ' + esc(code) + ') is ready.</p>' +
+      '<div class="rc-path-actions">' +
+        '<button type="button" class="rc-cta rc-cta-primary" data-rc-dl-brief>Download 1-Page Brief</button>' +
+        '<button type="button" class="rc-cta rc-cta-outline" data-rc-print-brief>Print / Save PDF</button>' +
+      '</div>' +
+      '<div class="rc-brief-email-box">' +
+        '<label class="rc-brief-email-lbl">Optional: email me this brief &amp; share with sales@ravenadv.org</label>' +
+        '<input type="email" class="rc-input rc-brief-email-in" placeholder="you@company.com" value="' + esc(data.email || '') + '">' +
+        '<label class="rc-consent-label"><input type="checkbox" id="rc-brief-consent-chk"><span>Yes, email me this brief and allow a Raven Advance specialist to contact me about business financing.</span></label>' +
+        '<div class="rc-consent-err rc-brief-err"></div>' +
+        '<button type="button" class="rc-cta rc-cta-secondary" data-rc-send-brief>Email My Brief</button>' +
+      '</div>';
+
+    card.querySelector('[data-rc-dl-brief]').addEventListener('click', function () {
+      downloadFundingBrief();
+      addNotice('Downloaded Raven-Advance-Funding-Brief-' + code + '.html');
+    });
+    card.querySelector('[data-rc-print-brief]').addEventListener('click', function () {
+      var w = window.open('', '_blank');
+      if (w) { w.document.write(buildFundingBriefHtml()); w.document.close(); w.focus(); setTimeout(function () { try { w.print(); } catch (e) {} }, 250); }
+      else downloadFundingBrief();
+    });
+    card.querySelector('[data-rc-send-brief]').addEventListener('click', function () {
+      var emailIn = card.querySelector('.rc-brief-email-in');
+      var chk = card.querySelector('#rc-brief-consent-chk');
+      var err = card.querySelector('.rc-brief-err');
+      var em = String(emailIn.value || '').trim();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) {
+        err.textContent = t('badEmail'); err.classList.add('rc-show'); return;
+      }
+      if (!chk.checked) {
+        err.textContent = t('needConsent'); err.classList.add('rc-show'); return;
+      }
+      err.classList.remove('rc-show');
+      data.email = em;
+      leadKind = 'brief';
+      renderLeadConsent('brief');
+    });
+
+    row.appendChild(card);
+    msgs.appendChild(row);
+    scrollDown();
+  }
+
+  function handleBriefEmail(text) {
+    flow = null;
+    handleGuidedInputV2(text);
+  }
+
+  /* ---------- 6. 30x Live Co-Browsing Integration ---------- */
+  function startCobrowseTour() {
+    if (window.RavenCobrowse) {
+      window.RavenCobrowse.startTour(0);
+    } else {
+      loadCobrowseScript(function () {
+        if (window.RavenCobrowse) window.RavenCobrowse.startTour(0);
+      });
+    }
+  }
+
+  function offerCobrowseForQuery(text) {
+    if (!window.RavenCobrowse || typeof window.RavenCobrowse.suggestForQuery !== 'function') return;
+    var sug = window.RavenCobrowse.suggestForQuery(text);
+    if (!sug) return;
+    var row = el('div', 'rc-row rc-bot');
+    var card = el('div', 'rc-cb-card');
+    card.innerHTML =
+      '<div class="rc-cb-card-eyebrow">Live Co-Browse</div>' +
+      '<div class="rc-cb-card-title">' + esc(sug.title) + '</div>' +
+      '<p class="rc-cb-card-text">' + esc(sug.text) + '</p>' +
+      '<button type="button" class="rc-cta rc-cta-primary">' +
+        (sug.type === 'same-page' ? 'Spotlight on this page &rarr;' : 'Take me there &rarr;') +
+      '</button>';
+    card.querySelector('button').addEventListener('click', function () {
+      if (sug.type === 'same-page') {
+        window.RavenCobrowse.spotlight(sug.selector, sug.title, sug.text, 0, 1);
+      } else {
+        window.RavenCobrowse.navigateWithContext(sug);
+      }
+    });
+    row.appendChild(card);
+    msgs.appendChild(row);
+    scrollDown();
+  }
+
+  function setSplitDock(active, info) {
+    if (!panel || !splitBarEl) return;
+    if (!active) {
+      panel.classList.remove('rc-split-dock');
+      splitBarEl.hidden = true;
+      return;
+    }
+    if (!panel.classList.contains('rc-open')) openPanel('cobrowse');
+    panel.classList.add('rc-split-dock');
+    splitBarEl.hidden = false;
+    var d = info || {};
+    splitBarEl.innerHTML =
+      '<div class="rc-split-info">' +
+        '<span class="rc-wave-dot"></span>' +
+        '<span class="rc-split-title">' + esc((d.stepText ? d.stepText + ' · ' : '') + (d.title || 'Omni Guide')) + '</span>' +
+      '</div>' +
+      '<div class="rc-split-btns">' +
+        (d.hasNext ? '<button type="button" class="rc-split-btn rc-split-next">Next</button>' : '') +
+        '<button type="button" class="rc-split-btn rc-split-expand">Expand</button>' +
+        '<a class="rc-split-btn rc-split-call" href="' + PHONE_TEL + '">Call</a>' +
+        '<button type="button" class="rc-split-btn rc-split-exit">Exit</button>' +
+      '</div>';
+    var nBtn = splitBarEl.querySelector('.rc-split-next');
+    var eBtn = splitBarEl.querySelector('.rc-split-expand');
+    var xBtn = splitBarEl.querySelector('.rc-split-exit');
+    if (nBtn && d.onNext) nBtn.addEventListener('click', d.onNext);
+    if (eBtn) eBtn.addEventListener('click', function () {
+      panel.classList.remove('rc-split-dock');
+      splitBarEl.hidden = true;
+    });
+    if (xBtn && d.onExit) xBtn.addEventListener('click', d.onExit);
+  }
+
+  function handleV4Trigger(text) {
+    var s = String(text || '').trim().toLowerCase();
+    if (/^(bank said no|banco dijo no|bank turned me down|el banco me rechaz[oó])$/.test(s)) {
+      startRescueBank(); return true;
+    }
+    if (/^(mca relief|alivio mca|stacked mca|daily payment relief)$/.test(s)) {
+      startRescueMca(); return true;
+    }
+    if (/^(30s readiness score|readiness score|puntaje de archivo|puntaje de archivo \(30s\)|file readiness)$/.test(s)) {
+      startReadinessScore(); return true;
+    }
+    if (/^(guide me|guide me on this page|gu[ií]ame|gu[ií]ame en esta p[aá]gina|co-?browse)$/.test(s)) {
+      startCobrowseTour(); return true;
+    }
+    if (/^(download funding brief|funding brief|1-page brief|download 1-page brief|resumen 1-p[aá]g)$/.test(s)) {
+      openFundingBrief(); return true;
+    }
+    if (/^(request 10-min callback|10-min callback|llamada en 10 min)$/.test(s)) {
+      startCallback('chip'); return true;
+    }
+    return false;
+  }
+
+  function loadCobrowseScript(onLoad) {
+    if (window.RavenCobrowse) { if (onLoad) onLoad(); return; }
+    if (document.querySelector('script[data-rc-cobrowse]')) {
+      if (onLoad) setTimeout(onLoad, 250);
+      return;
+    }
+    var sc = document.createElement('script');
+    sc.src = '/assets/raven-cobrowse.js' + ASSET_V;
+    sc.async = true;
+    sc.setAttribute('data-rc-cobrowse', '1');
+    sc.onload = function () {
+      if (window.RavenCobrowse && window.__ravenOmni) window.RavenCobrowse.registerOmni(window.__ravenOmni);
+      if (onLoad) onLoad();
+    };
+    document.head.appendChild(sc);
+  }
+
+  window.__ravenOmni = {
+    version: '20261226g',
+    getRefCode: getRefCode,
+    getVisitorData: function () {
+      var snap = (!data || !Object.keys(data).length) ? loadState() : null;
+      var d = (snap && snap.data && Object.keys(snap.data).length) ? Object.assign({}, snap.data, data) : data;
+      return { data: d, profile: profile };
+    },
+    getSummaryText: function () { return buildLeadSummary(); },
+    saveState: saveState,
+    setSplitDock: setSplitDock,
+    openForCobrowse: function (title, text) {
+      openPanel('cobrowse');
+      addNotice('Co-Browse continued: ' + (title || 'Guide'));
+      if (text) addBotMessage(text, null, false);
+    },
+    startTour: startCobrowseTour,
+    startReadinessScore: startReadinessScore,
+    startRescueBank: startRescueBank,
+    startRescueMca: startRescueMca,
+    openFundingBrief: openFundingBrief
+  };
+
+  function bootV4() {
     build();
+    loadCobrowseScript();
+    updateFundingPath();
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', bootV4);
+  } else {
+    bootV4();
   }
 })();
 

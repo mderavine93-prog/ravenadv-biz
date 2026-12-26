@@ -8,3 +8,16 @@
 
 https://ravenadv-biz.pages.dev/*
   X-Robots-Tag: noindex, nofollow
+
+# Receptionist widget + avatar/voice assets: revalidate quickly so updates reach returning visitors
+/assets/raven-chat.js
+  Cache-Control: public, max-age=300, must-revalidate
+
+/assets/raven-chat.css
+  Cache-Control: public, max-age=300, must-revalidate
+
+/assets/avatar/*
+  Cache-Control: public, max-age=300, must-revalidate
+
+/assets/receptionist-voice/*
+  Cache-Control: public, max-age=300, must-revalidate

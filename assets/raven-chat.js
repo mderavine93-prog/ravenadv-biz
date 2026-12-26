@@ -17,13 +17,14 @@
   var PHONE_DISPLAY = '(202) 517-8731';
   var PHONE_TEL = 'tel:+12025178731';
   var EMAIL = 'sales@ravenadv.org';
-  var SESSION_DISMISSED_KEY = 'rcReceptionistDismissed';
-  var SESSION_SHOWN_KEY = 'rcReceptionistShown';
+  var SESSION_DISMISSED_KEY = 'rcReceptionistDismissed_20261226b';
+  var SESSION_SHOWN_KEY = 'rcReceptionistShown_20261226b';
 
-  var AVATAR_BUNDLE_URL = '/assets/avatar/talking-avatar.bundle.js';
-  var AVATAR_GLB_URL = '/assets/avatar/female.glb';
-  var AVATAR_MODEL_URL = '/assets/avatar/viseme-model.bin';
-  var AVATAR_PORTRAIT_URL = '/assets/avatar/ava-portrait.webp';
+  var ASSET_V = '?v=20261226b';
+  var AVATAR_BUNDLE_URL = '/assets/avatar/talking-avatar.bundle.js' + ASSET_V;
+  var AVATAR_GLB_URL = '/assets/avatar/female.glb' + ASSET_V;
+  var AVATAR_MODEL_URL = '/assets/avatar/viseme-model.bin' + ASSET_V;
+  var AVATAR_PORTRAIT_URL = '/assets/avatar/ava-portrait.webp' + ASSET_V;
   var VOICE_BASE = '/assets/receptionist-voice/';
 
   var GREETING = {
@@ -335,7 +336,7 @@
       return;
     }
     var mySeq = ++speakSeq;
-    var url = VOICE_BASE + clipId + '.mp3';
+    var url = VOICE_BASE + clipId + '.mp3' + ASSET_V;
     lastClipId = clipId;
     var doneCalled = false;
 

@@ -1,10 +1,10 @@
-/* Raven Advance Talking 3D AI Receptionist Widget (assets/raven-chat.js)
-   - Self-hosted MIT 3D talking avatar (@interviewflowai/talking-avatar + Rocketbox female.glb)
-   - Lazy-loaded ONLY when greeting card or panel opens (zero initial page-load overhead)
-   - Pre-recorded Kokoro neural voice clips (/assets/receptionist-voice/*.mp3) with real-time lip sync
-   - Graceful WebGL2 fallback: static portrait + identical audio playback
-   - Never autoplays audio before a user gesture
-   - Guided commercial financing broker intake + fixed broker-safe FAQ + opt-out + consent + Turnstile lead POST */
+/* Raven Advance Zero-GPU Voice Wave AI Assistant Widget (assets/raven-chat.js)
+   - Branded 2D Canvas animated voice wave (~60fps when open, zero GPU/WebGL, respects prefers-reduced-motion)
+   - Web Audio AnalyserNode pulses live from AI playback audio AND from visitor microphone while listening
+   - Never autoplays audio or opens microphone before a user gesture
+   - Guided commercial financing broker intake + fixed broker-safe FAQ + opt-out + consent + Turnstile lead POST
+   - Swappable engine hook: window.RAVEN_ASSISTANT_MODE = 'guided' | 'live' (default 'guided')
+     with window.RAVEN_ASSISTANT_ENDPOINT for Phase 2 live OmniBrain streaming */
 (function () {
   'use strict';
   if (window.__ravenReceptionistLoaded) return;
@@ -17,19 +17,23 @@
   var PHONE_DISPLAY = '(202) 517-8731';
   var PHONE_TEL = 'tel:+12025178731';
   var EMAIL = 'sales@ravenadv.org';
-  var SESSION_DISMISSED_KEY = 'rcReceptionistDismissed_20261226b';
-  var SESSION_SHOWN_KEY = 'rcReceptionistShown_20261226b';
+  var SESSION_DISMISSED_KEY = 'rcReceptionistDismissed_20261226c';
+  var SESSION_SHOWN_KEY = 'rcReceptionistShown_20261226c';
 
-  var ASSET_V = '?v=20261226b';
-  var AVATAR_BUNDLE_URL = '/assets/avatar/talking-avatar.bundle.js' + ASSET_V;
-  var AVATAR_GLB_URL = '/assets/avatar/female.glb' + ASSET_V;
-  var AVATAR_MODEL_URL = '/assets/avatar/viseme-model.bin' + ASSET_V;
-  var AVATAR_PORTRAIT_URL = '/assets/avatar/ava-portrait.webp' + ASSET_V;
+  var ASSET_V = '?v=20261226c';
   var VOICE_BASE = '/assets/receptionist-voice/';
+
+  /* Phase 2 swappable engine configuration (default: 'guided') */
+  if (typeof window.RAVEN_ASSISTANT_MODE === 'undefined') {
+    window.RAVEN_ASSISTANT_MODE = 'guided';
+  }
+  if (typeof window.RAVEN_ASSISTANT_ENDPOINT === 'undefined') {
+    window.RAVEN_ASSISTANT_ENDPOINT = '';
+  }
 
   var GREETING = {
     clip: 'greeting',
-    text: "Hi there! I'm Ava, Raven Advance's AI receptionist. So glad you stopped by — how much business funding are you looking for today?"
+    text: "Hey, I'm Omni, the assistant here. How much capital do you need?"
   };
 
   var BIRD_SVG =
@@ -83,73 +87,73 @@
     {
       key: 'biz',
       variants: [
-        { clip: 'step-biz-1', text: 'Got it, thanks! What kind of business do you run?' },
-        { clip: 'step-biz-2', text: 'Awesome, that gives me a great starting point. What type of business do you operate?' },
-        { clip: 'step-biz-3', text: 'Sounds good! Tell me a little about your business — what industry are you in?' }
+        { clip: 'step-biz-1', text: 'Got it. What kind of business do you run?' },
+        { clip: 'step-biz-2', text: 'Got it. What industry are you in?' },
+        { clip: 'step-biz-3', text: 'Sounds good. What type of business is it?' }
       ],
       chips: ['Restaurant / food', 'Construction / trades', 'Trucking / logistics', 'Retail / e-commerce', 'Medical / wellness', 'Professional services', 'Other']
     },
     {
       key: 'time',
       variants: [
-        { clip: 'step-time-1', text: 'Love it. How long has your business been up and running?' },
-        { clip: 'step-time-2', text: 'Great, thank you! How long have you been in business?' },
-        { clip: 'step-time-3', text: 'Nice! Roughly how long has your business been operating?' }
+        { clip: 'step-time-1', text: 'How long have you been in business?' },
+        { clip: 'step-time-2', text: 'Roughly how long has the business been open?' },
+        { clip: 'step-time-3', text: 'How many years or months have you been operating?' }
       ],
       chips: ['Under 6 months', '6–12 months', '1–2 years', '2–5 years', '5+ years']
     },
     {
       key: 'rev',
       variants: [
-        { clip: 'step-rev-1', text: "Thanks for sharing that. What's your average monthly revenue? A rough ballpark is totally fine." },
-        { clip: 'step-rev-2', text: 'Got it! About how much does your business bring in during a typical month? A ballpark works great.' },
-        { clip: 'step-rev-3', text: "Appreciate that! Roughly what's your average monthly revenue?" }
+        { clip: 'step-rev-1', text: "What's your average monthly revenue? A ballpark is fine." },
+        { clip: 'step-rev-2', text: 'About how much does the business bring in per month?' },
+        { clip: 'step-rev-3', text: "Roughly what's your monthly revenue?" }
       ],
       chips: ['Under $10k', '$10k–$25k', '$25k–$50k', '$50k–$100k', '$100k+']
     },
     {
       key: 'use',
       variants: [
-        { clip: 'step-use-1', text: 'Perfect. What are you planning to use the funding for?' },
-        { clip: 'step-use-2', text: 'Great, almost halfway there! How do you plan to put the funding to work?' },
-        { clip: 'step-use-3', text: 'Thanks! What will the funding help you tackle — working capital, equipment, expansion, or something else?' }
+        { clip: 'step-use-1', text: 'What are you using the capital for?' },
+        { clip: 'step-use-2', text: 'How do you plan to put the funds to work?' },
+        { clip: 'step-use-3', text: 'Is this for working capital, equipment, expansion, or something else?' }
       ],
       chips: ['Working capital', 'Equipment', 'Payroll / inventory', 'Expansion', 'Commercial real estate', 'Other']
     },
     {
       key: 'name',
       variants: [
-        { clip: 'step-name-1', text: "Awesome, that helps a lot. We're almost done — what's your full name?" },
-        { clip: 'step-name-2', text: "Love that plan. Just a couple quick contact details left — what's your full name?" }
+        { clip: 'step-name-1', text: "Almost done. What's your full name?" },
+        { clip: 'step-name-2', text: "Just a few contact details left. What's your name?" }
       ],
       chips: null
     },
     {
       key: 'phone',
       variants: [
-        { clip: 'step-phone-1', text: "So nice to meet you! What's the best phone number to reach you?" },
-        { clip: 'step-phone-2', text: "Thanks so much! What's the best phone number for a specialist to reach you?" }
+        { clip: 'step-phone-1', text: "What's the best phone number to reach you?" },
+        { clip: 'step-phone-2', text: "What phone number should a specialist call you on?" }
       ],
       chips: null
     },
     {
       key: 'email',
       variants: [
-        { clip: 'step-email-1', text: "Got it. And what's the best email address for you?" },
-        { clip: 'step-email-2', text: "Last quick detail — what's your best email address?" }
+        { clip: 'step-email-1', text: "And what's your best email address?" },
+        { clip: 'step-email-2', text: "Last detail. What's the best email for you?" }
       ],
       chips: null
     },
     {
       key: 'consent',
       variants: [
-        { clip: 'step-consent', text: "You're all set! Before I send this over, is it okay for a Raven Advance funding specialist to reach out by phone, text, or email about your request?" }
+        { clip: 'step-consent', text: "Last step. Is it okay for a Raven Advance specialist to contact you by phone, text, or email about this request?" }
       ],
       chips: null
     }
   ];
 
-  var STOP_RE = /^(stop|unsubscribe|opt[\s-]*out|cancel|never\s*mind|no\s*thanks?|not\s+interested|don'?t\s+contact(\s+me)?|do\s+not\s+contact(\s+me)?|leave\s+me\s+alone)\b|\b(don'?t\s+contact\s+me|do\s+not\s+contact\s+me|not\s+interested|leave\s+me\s+alone)\b/i;
+  var STOP_RE = /^(stop|unsubscribe|opt[s-]*out|cancel|nevers*mind|nos*thanks?|nots+interested|don'?ts+contact(s+me)?|dos+nots+contact(s+me)?|leaves+mes+alone)|(don'?ts+contacts+me|dos+nots+contacts+me|nots+interested|leaves+mes+alone)/i;
 
   /* ---------------- State ---------------- */
   var data = {};
@@ -165,18 +169,42 @@
   var tsFailed = false;
   var greetTimer = null;
 
-  /* Avatar & Audio state */
-  var avatar = null;
-  var avatarLoading = null;
-  var avatarReady = false;
-  var avatarFailed = false;
-  var fallbackAudio = null;
+  /* Live mode conversation history & session id */
+  var liveHistory = [];
+  var liveSessionId = 'rw_' + Math.random().toString(36).slice(2, 10) + '_' + Date.now().toString(36);
+  var liveAbort = null;
+
+  /* Web Audio + Voice Wave state */
+  var audioCtx = null;
+  var playbackEl = null;
+  var playbackSource = null;
+  var playbackAnalyser = null;
+  var playbackFreqData = null;
+  var activeBufferSources = [];
+  var streamPlayhead = 0;
+
+  var micStream = null;
+  var micSource = null;
+  var micAnalyser = null;
+  var micFreqData = null;
+
   var speakSeq = 0;
   var isSpeakingNow = false;
   var lastClipId = null;
+  var stageMode = 'idle'; /* 'idle' | 'speaking' | 'listening' | 'thinking' */
+
+  var waveRafId = null;
+  var wavePhase = 0;
+  var waveEnergy = 0;
+  var peakWaveEnergy = 0;
+  var framesRendered = 0;
+  var reducedMotion = false;
+  try {
+    reducedMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  } catch (e) {}
 
   var launcher, greetCard, panel, msgs, chips, input, micBtn, speakerBtn, listenBar, listenText;
-  var avatarStage, avatarCanvasWrap, stageBadgeText, greetStageSlot, panelStageSlot;
+  var waveStage, waveCanvas, waveCtx, stageStatusText, greetStageSlot, panelStageSlot;
 
   function gaEvent(name, params) {
     try {
@@ -196,13 +224,8 @@
     return window.SpeechRecognition || window.webkitSpeechRecognition || null;
   }
 
-  function hasWebGL2() {
-    try {
-      var c = document.createElement('canvas');
-      return !!c.getContext('webgl2');
-    } catch (e) {
-      return false;
-    }
+  function isLiveMode() {
+    return window.RAVEN_ASSISTANT_MODE === 'live' && typeof window.RAVEN_ASSISTANT_ENDPOINT === 'string' && window.RAVEN_ASSISTANT_ENDPOINT.trim().length > 0;
   }
 
   function esc(s) {
@@ -231,102 +254,321 @@
   }
 
   function setStageStatus(mode) {
-    if (!avatarStage) return;
-    avatarStage.classList.toggle('rc-speaking', mode === 'speaking');
-    if (stageBadgeText) {
-      if (mode === 'speaking') stageBadgeText.textContent = 'Ava · Speaking…';
-      else if (mode === 'listening') stageBadgeText.textContent = 'Ava · Listening…';
-      else stageBadgeText.textContent = 'Ava · AI Receptionist';
+    stageMode = mode || 'idle';
+    if (!waveStage) return;
+    waveStage.classList.toggle('rc-speaking', stageMode === 'speaking');
+    waveStage.classList.toggle('rc-listening', stageMode === 'listening');
+    waveStage.classList.toggle('rc-thinking', stageMode === 'thinking');
+    if (stageStatusText) {
+      if (stageMode === 'speaking') stageStatusText.textContent = 'Speaking…';
+      else if (stageMode === 'listening') stageStatusText.textContent = 'Listening…';
+      else if (stageMode === 'thinking') stageStatusText.textContent = 'Thinking…';
+      else stageStatusText.textContent = 'Ready';
+    }
+    if (reducedMotion) drawWaveFrame(0);
+  }
+
+  /* ---------------- Web Audio Graph (Playback + Mic Analyser) ---------------- */
+  function ensureAudioContext() {
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    if (!audioCtx) {
+      try {
+        audioCtx = new AC();
+        playbackAnalyser = audioCtx.createAnalyser();
+        playbackAnalyser.fftSize = 128;
+        playbackAnalyser.smoothingTimeConstant = 0.76;
+        playbackFreqData = new Uint8Array(playbackAnalyser.frequencyBinCount);
+        playbackAnalyser.connect(audioCtx.destination);
+      } catch (e) {
+        audioCtx = null;
+        playbackAnalyser = null;
+      }
+    }
+    if (audioCtx && audioCtx.state === 'suspended') {
+      try { audioCtx.resume(); } catch (e) {}
+    }
+    return audioCtx;
+  }
+
+  function ensurePlaybackElement() {
+    if (playbackEl) return playbackEl;
+    playbackEl = new Audio();
+    playbackEl.preload = 'auto';
+    playbackEl.crossOrigin = 'anonymous';
+    var ctx = ensureAudioContext();
+    if (ctx && playbackAnalyser && !playbackSource) {
+      try {
+        playbackSource = ctx.createMediaElementSource(playbackEl);
+        playbackSource.connect(playbackAnalyser);
+      } catch (e) {
+        playbackSource = null;
+      }
+    }
+    return playbackEl;
+  }
+
+  function startMicMeter() {
+    if (micStream || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
+    navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+      if (!listening) {
+        stream.getTracks().forEach(function (t) { try { t.stop(); } catch (e) {} });
+        return;
+      }
+      micStream = stream;
+      var ctx = ensureAudioContext();
+      if (!ctx) return;
+      try {
+        micAnalyser = ctx.createAnalyser();
+        micAnalyser.fftSize = 128;
+        micAnalyser.smoothingTimeConstant = 0.72;
+        micFreqData = new Uint8Array(micAnalyser.frequencyBinCount);
+        micSource = ctx.createMediaStreamSource(stream);
+        micSource.connect(micAnalyser);
+      } catch (e) {
+        micAnalyser = null;
+      }
+    }).catch(function () {
+      /* Permission denied or unavailable; SpeechRecognition handles its own UX */
+    });
+  }
+
+  function stopMicMeter() {
+    if (micSource) {
+      try { micSource.disconnect(); } catch (e) {}
+      micSource = null;
+    }
+    micAnalyser = null;
+    micFreqData = null;
+    if (micStream) {
+      micStream.getTracks().forEach(function (t) { try { t.stop(); } catch (e) {} });
+      micStream = null;
     }
   }
 
-  /* ---------------- Lazy 3D Avatar Loader ---------------- */
-  function ensureAvatar() {
-    if (avatarReady && avatar) return Promise.resolve(avatar);
-    if (avatarFailed) return Promise.resolve(null);
-    if (avatarLoading) return avatarLoading;
+  /* ---------------- Branded 2D Canvas Voice Wave (~60fps, Zero GPU) ---------------- */
+  function resizeWaveCanvas() {
+    if (!waveCanvas || !waveStage) return;
+    var rect = waveStage.getBoundingClientRect();
+    var w = Math.max(180, Math.round(rect.width || 320));
+    var h = Math.max(96, Math.round(rect.height || 132));
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (waveCanvas.width !== Math.round(w * dpr) || waveCanvas.height !== Math.round(h * dpr)) {
+      waveCanvas.width = Math.round(w * dpr);
+      waveCanvas.height = Math.round(h * dpr);
+    }
+  }
 
-    if (!hasWebGL2()) {
-      avatarFailed = true;
-      return Promise.resolve(null);
+  function sampleSpectrum() {
+    var activeAnalyser = null;
+    var buf = null;
+    if (stageMode === 'listening' && micAnalyser && micFreqData) {
+      activeAnalyser = micAnalyser;
+      buf = micFreqData;
+    } else if (stageMode === 'speaking' && playbackAnalyser && playbackFreqData) {
+      activeAnalyser = playbackAnalyser;
+      buf = playbackFreqData;
     }
 
-    avatarLoading = import(AVATAR_BUNDLE_URL)
-      .then(function (mod) {
-        if (!mod || !mod.TalkingAvatar || !avatarCanvasWrap) {
-          throw new Error('TalkingAvatar export missing');
+    var bins = new Array(33);
+    var sum = 0;
+    if (activeAnalyser && buf) {
+      activeAnalyser.getByteFrequencyData(buf);
+      for (var i = 0; i < 33; i++) {
+        var distFromCenter = Math.abs(i - 16);
+        var freqIdx = Math.min(buf.length - 1, Math.floor(distFromCenter * 1.45) + 1);
+        var v = buf[freqIdx] / 255;
+        bins[i] = v;
+        sum += v;
+      }
+      var avg = sum / 33;
+      /* If audio is playing but Web Audio analyser yields zeros (e.g. muted codec or Safari restriction),
+         blend a subtle synthetic speaking envelope so the wave stays alive while audio plays. */
+      if (stageMode === 'speaking' && avg < 0.015) {
+        for (var k = 0; k < 33; k++) {
+          var cEnv = 1 - Math.abs(k - 16) / 18;
+          var syn = (0.28 + 0.35 * Math.abs(Math.sin(wavePhase * 3.1 + k * 0.42)) * Math.abs(Math.cos(wavePhase * 1.7 - k * 0.2))) * cEnv;
+          bins[k] = syn;
+          sum += syn;
         }
-        avatar = new mod.TalkingAvatar({
-          container: avatarCanvasWrap,
-          avatarUrl: AVATAR_GLB_URL,
-          modelUrl: AVATAR_MODEL_URL,
-          onError: function () {
-            /* Keep UI working via portrait + audio fallback */
-          }
-        });
-        return avatar.ready.then(function () {
-          avatarReady = true;
-          if (avatarStage) avatarStage.classList.add('rc-3d-ready');
-          return avatar;
-        });
-      })
-      .catch(function () {
-        avatarFailed = true;
-        avatar = null;
-        return null;
-      });
+        avg = sum / 33;
+      }
+      return { bins: bins, energy: avg };
+    }
 
-    return avatarLoading;
+    /* Idle / Thinking / Fallback gentle breathing wave */
+    var baseAmp = stageMode === 'thinking' ? 0.24 : (stageMode === 'speaking' ? 0.34 : (stageMode === 'listening' ? 0.2 : 0.08));
+    var speed = stageMode === 'speaking' ? 3.2 : (stageMode === 'thinking' ? 2.4 : 1.15);
+    for (var j = 0; j < 33; j++) {
+      var env = Math.max(0.15, 1 - Math.abs(j - 16) / 17.5);
+      var val = baseAmp * env * (0.55 + 0.45 * Math.sin(wavePhase * speed + j * 0.38));
+      bins[j] = val;
+      sum += val;
+    }
+    return { bins: bins, energy: sum / 33 };
+  }
+
+  function drawWaveFrame(dt) {
+    if (!waveCanvas || !waveCtx) return;
+    resizeWaveCanvas();
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    var w = waveCanvas.width / dpr;
+    var h = waveCanvas.height / dpr;
+    if (w <= 0 || h <= 0) return;
+
+    wavePhase += dt * (stageMode === 'speaking' ? 2.2 : (stageMode === 'listening' ? 1.9 : 1.0));
+    var spec = sampleSpectrum();
+    waveEnergy = waveEnergy * 0.65 + spec.energy * 0.35;
+    if (waveEnergy > peakWaveEnergy) peakWaveEnergy = waveEnergy;
+    framesRendered++;
+
+    var ctx = waveCtx;
+    ctx.save();
+    ctx.scale(dpr, dpr);
+    ctx.clearRect(0, 0, w, h);
+
+    var cy = h * 0.52;
+    var isListen = stageMode === 'listening';
+    var primaryRgb = isListen ? '46, 204, 113' : '201, 164, 92';
+    var highlightHex = isListen ? '#6ee7b7' : '#f2d99b';
+    var accentHex = isListen ? '#2ecc71' : '#c9a45c';
+
+    /* Soft reactive center halo */
+    var haloR = Math.min(w, h) * (0.42 + waveEnergy * 0.38);
+    var grad = ctx.createRadialGradient(w * 0.5, cy, 4, w * 0.5, cy, haloR);
+    grad.addColorStop(0, 'rgba(' + primaryRgb + ', ' + (0.14 + waveEnergy * 0.28).toFixed(3) + ')');
+    grad.addColorStop(1, 'rgba(' + primaryRgb + ', 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+
+    /* Subtle center horizon line */
+    ctx.strokeStyle = 'rgba(' + primaryRgb + ', 0.18)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(16, cy);
+    ctx.lineTo(w - 16, cy);
+    ctx.stroke();
+
+    /* Two layered smooth harmonic sine ribbons */
+    for (var layer = 0; layer < 2; layer++) {
+      ctx.beginPath();
+      var amp = (layer === 0 ? 1 : 0.55) * (6 + waveEnergy * (h * 0.34));
+      var freq = layer === 0 ? 0.032 : 0.052;
+      var phaseOff = layer === 0 ? wavePhase * 2.2 : -wavePhase * 1.6 + 1.4;
+      for (var x = 16; x <= w - 16; x += 4) {
+        var nx = (x - 16) / Math.max(1, w - 32);
+        var taper = Math.sin(nx * Math.PI);
+        var y = cy + Math.sin(x * freq + phaseOff) * amp * taper * taper;
+        if (x === 16) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = layer === 0
+        ? 'rgba(' + primaryRgb + ', ' + (0.34 + waveEnergy * 0.45).toFixed(3) + ')'
+        : 'rgba(250, 246, 238, ' + (0.14 + waveEnergy * 0.25).toFixed(3) + ')';
+      ctx.lineWidth = layer === 0 ? 2 : 1.2;
+      ctx.stroke();
+    }
+
+    /* 33 symmetric studio voice bars */
+    var barCount = 33;
+    var padX = 24;
+    var usableW = Math.max(80, w - padX * 2);
+    var stepX = usableW / barCount;
+    var barW = Math.max(2.5, Math.min(5, stepX * 0.56));
+    var maxBarH = h * 0.56;
+
+    var barGrad = ctx.createLinearGradient(0, cy - maxBarH * 0.5, 0, cy + maxBarH * 0.5);
+    barGrad.addColorStop(0, highlightHex);
+    barGrad.addColorStop(0.5, accentHex);
+    barGrad.addColorStop(1, highlightHex);
+    ctx.fillStyle = barGrad;
+
+    for (var b = 0; b < barCount; b++) {
+      var centerTaper = 0.28 + 0.72 * Math.sin(((b + 0.5) / barCount) * Math.PI);
+      var mag = spec.bins[b] * centerTaper;
+      var bh = Math.max(4, Math.min(maxBarH, 4 + mag * maxBarH * 1.15));
+      var bx = padX + b * stepX + (stepX - barW) * 0.5;
+      var by = cy - bh * 0.5;
+      var rad = barW * 0.5;
+      ctx.beginPath();
+      ctx.moveTo(bx + rad, by);
+      ctx.lineTo(bx + barW - rad, by);
+      ctx.quadraticCurveTo(bx + barW, by, bx + barW, by + rad);
+      ctx.lineTo(bx + barW, by + bh - rad);
+      ctx.quadraticCurveTo(bx + barW, by + bh, bx + barW - rad, by + bh);
+      ctx.lineTo(bx + rad, by + bh);
+      ctx.quadraticCurveTo(bx, by + bh, bx, by + bh - rad);
+      ctx.lineTo(bx, by + rad);
+      ctx.quadraticCurveTo(bx, by, bx + rad, by);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+
+  var lastFrameTs = 0;
+  function startWaveLoop() {
+    if (reducedMotion) {
+      drawWaveFrame(0);
+      return;
+    }
+    if (waveRafId !== null) return;
+    lastFrameTs = performance.now();
+    function tick(now) {
+      var visible = (panel && panel.classList.contains('rc-open')) || (greetCard && greetCard.classList.contains('rc-open'));
+      if (!visible) {
+        waveRafId = null;
+        return;
+      }
+      var dt = Math.min(0.05, Math.max(0.004, (now - lastFrameTs) / 1000));
+      lastFrameTs = now;
+      drawWaveFrame(dt);
+      waveRafId = window.requestAnimationFrame(tick);
+    }
+    waveRafId = window.requestAnimationFrame(tick);
+  }
+
+  function stopWaveLoop() {
+    if (waveRafId !== null) {
+      window.cancelAnimationFrame(waveRafId);
+      waveRafId = null;
+    }
   }
 
   function mountStageIn(slot) {
-    if (!slot || !avatarStage) return;
-    if (avatarStage.parentNode !== slot) {
-      slot.appendChild(avatarStage);
+    if (!slot || !waveStage) return;
+    if (waveStage.parentNode !== slot) {
+      slot.appendChild(waveStage);
     }
+    resizeWaveCanvas();
+    startWaveLoop();
   }
 
-  /* ---------------- Voice Playback (Avatar Lip Sync + Fallback Audio) ---------------- */
+  /* ---------------- Voice Playback (Guided MP3 + Live Streamed PCM/MP3) ---------------- */
   function stopSpeaking() {
     speakSeq++;
     isSpeakingNow = false;
-    setStageStatus(listening ? 'listening' : 'idle');
-    if (avatar) {
-      try { avatar.stopSpeaking(); } catch (e) {}
+    if (liveAbort) {
+      try { liveAbort.abort(); } catch (e) {}
+      liveAbort = null;
     }
-    if (fallbackAudio) {
+    if (playbackEl) {
       try {
-        fallbackAudio.pause();
-        fallbackAudio.currentTime = 0;
-        fallbackAudio.onended = null;
-        fallbackAudio.onerror = null;
+        playbackEl.pause();
+        playbackEl.currentTime = 0;
+        playbackEl.onended = null;
+        playbackEl.onerror = null;
       } catch (e) {}
-      fallbackAudio = null;
     }
-  }
-
-  function playFallbackAudio(url, mySeq, finish) {
-    try {
-      var a = new Audio(url);
-      fallbackAudio = a;
-      a.onended = function () {
-        if (fallbackAudio === a) fallbackAudio = null;
-        finish();
-      };
-      a.onerror = function () {
-        if (fallbackAudio === a) fallbackAudio = null;
-        finish();
-      };
-      var p = a.play();
-      if (p && typeof p.catch === 'function') {
-        p.catch(function () {
-          if (fallbackAudio === a) fallbackAudio = null;
-          finish();
-        });
-      }
-    } catch (e) {
-      finish();
+    if (activeBufferSources.length) {
+      activeBufferSources.forEach(function (src) {
+        try { src.stop(); } catch (e) {}
+      });
+      activeBufferSources = [];
     }
+    streamPlayhead = 0;
+    setStageStatus(listening ? 'listening' : 'idle');
   }
 
   function speakClip(clipId, onDone) {
@@ -352,41 +594,64 @@
 
     isSpeakingNow = true;
     setStageStatus('speaking');
+    startWaveLoop();
 
-    if (avatarReady && avatar) {
-      avatar.speak(url).then(finish).catch(function () {
-        if (mySeq !== speakSeq) return;
-        playFallbackAudio(url, mySeq, finish);
-      });
-      return;
-    }
-
-    if (avatarFailed) {
-      playFallbackAudio(url, mySeq, finish);
-      return;
-    }
-
-    /* Avatar still loading: wait briefly so first tap gets 3D lip sync; fall back if slow */
-    var settled = false;
-    var timer = setTimeout(function () {
-      if (settled || mySeq !== speakSeq) return;
-      settled = true;
-      playFallbackAudio(url, mySeq, finish);
-    }, 5500);
-
-    ensureAvatar().then(function (av) {
-      if (settled || mySeq !== speakSeq) return;
-      settled = true;
-      clearTimeout(timer);
-      if (av) {
-        av.speak(url).then(finish).catch(function () {
-          if (mySeq !== speakSeq) return;
-          playFallbackAudio(url, mySeq, finish);
-        });
-      } else {
-        playFallbackAudio(url, mySeq, finish);
+    try {
+      var a = ensurePlaybackElement();
+      ensureAudioContext();
+      a.onended = finish;
+      a.onerror = finish;
+      a.src = url;
+      var p = a.play();
+      if (p && typeof p.catch === 'function') {
+        p.catch(finish);
       }
-    });
+    } catch (e) {
+      finish();
+    }
+  }
+
+  /* Queue base64 PCM16 (little-endian mono) into Web Audio AnalyserNode for Phase 2 live mode */
+  function enqueuePcm16Base64(b64, sampleRate, mySeq) {
+    var ctx = ensureAudioContext();
+    if (!ctx || !playbackAnalyser || !b64) return 0;
+    try {
+      var bin = atob(b64);
+      var sampleCount = Math.floor(bin.length / 2);
+      if (sampleCount <= 0) return 0;
+      var sr = sampleRate || 24000;
+      var audioBuf = ctx.createBuffer(1, sampleCount, sr);
+      var ch = audioBuf.getChannelData(0);
+      for (var i = 0; i < sampleCount; i++) {
+        var lo = bin.charCodeAt(i * 2);
+        var hi = bin.charCodeAt(i * 2 + 1);
+        var s = (hi << 8) | lo;
+        if (s >= 0x8000) s -= 0x10000;
+        ch[i] = s / 32768;
+      }
+      var src = ctx.createBufferSource();
+      src.buffer = audioBuf;
+      src.connect(playbackAnalyser);
+      var now = ctx.currentTime;
+      var startAt = Math.max(now + 0.02, streamPlayhead);
+      streamPlayhead = startAt + audioBuf.duration;
+      activeBufferSources.push(src);
+      src.onended = function () {
+        var idx = activeBufferSources.indexOf(src);
+        if (idx >= 0) activeBufferSources.splice(idx, 1);
+        if (mySeq === speakSeq && activeBufferSources.length === 0) {
+          isSpeakingNow = false;
+          setStageStatus(listening ? 'listening' : 'idle');
+        }
+      };
+      isSpeakingNow = true;
+      setStageStatus('speaking');
+      startWaveLoop();
+      src.start(startAt);
+      return audioBuf.duration;
+    } catch (e) {
+      return 0;
+    }
   }
 
   function setSpeaker(on) {
@@ -395,13 +660,14 @@
     if (speakerBtn) {
       speakerBtn.setAttribute('aria-pressed', speakOn ? 'true' : 'false');
       speakerBtn.innerHTML = speakOn ? SPEAKER_ON_SVG : SPEAKER_OFF_SVG;
-      speakerBtn.title = speakOn ? 'Mute Ava' : 'Unmute Ava';
+      speakerBtn.title = speakOn ? 'Mute voice' : 'Unmute voice';
     }
   }
 
-  /* ---------------- Speech Recognition ---------------- */
+  /* ---------------- Speech Recognition + Mic Level ---------------- */
   function stopListening() {
     listening = false;
+    stopMicMeter();
     if (recognition) {
       try { recognition.stop(); } catch (e) {}
       recognition = null;
@@ -413,9 +679,6 @@
     }
     if (listenBar) listenBar.classList.remove('rc-active');
     if (!isSpeakingNow) setStageStatus('idle');
-    if (avatar) {
-      try { avatar.setStatus('listening'); } catch (e) {}
-    }
   }
 
   function addNotice(text) {
@@ -449,6 +712,8 @@
     recognition.maxAlternatives = 1;
     listening = true;
     setStageStatus('listening');
+    startWaveLoop();
+    startMicMeter();
     if (micBtn) {
       micBtn.classList.add('rc-listening');
       micBtn.setAttribute('aria-pressed', 'true');
@@ -502,37 +767,37 @@
     if (/\b(rate|rates|apr|interest|factor|percent|%|guarantee|guaranteed|odds|chance|approve|approved|approval)\b/.test(t)) {
       return {
         clip: 'faq-rates',
-        text: "Great question! Terms and eligibility depend on your business profile and underwriting with our third-party funding partners, so I can't quote rates or estimate approval. Once we grab a few quick details, a Raven Advance funding specialist can walk you through real options."
+        text: "Terms and eligibility depend on your profile and underwriting with our funding partners, so I can't quote rates or estimate approval. Share a few details and a specialist can walk you through real options."
       };
     }
     if (/\b(who are you|what is raven|broker|direct lender|lender|about raven|boca raton)\b/.test(t)) {
       return {
         clip: 'faq-about',
-        text: "Raven Advance is a commercial financing broker based in Boca Raton, FL, serving businesses nationwide. We're not a direct lender — we work with a network of third-party funding partners to help business owners compare options."
+        text: "Raven Advance is a commercial financing broker in Boca Raton, FL, serving businesses nationwide. We're not a direct lender. We connect business owners with third-party funding partners."
       };
     }
     if (/\b(product|products|service|services|offer|options|types of funding|what do you do)\b/.test(t)) {
       return {
         clip: 'faq-products',
-        text: 'We help business owners compare working capital, operating capital, equipment financing, commercial real estate and land financing, business credit funding options, and advisor reviews.'
+        text: 'We help business owners compare working capital, operating capital, equipment financing, commercial real estate, land financing, and business credit options.'
       };
     }
     if (/\b(hour|hours|open|when are you|schedule|available)\b/.test(t)) {
       return {
         clip: 'faq-hours',
-        text: 'Our funding specialists are available Monday through Friday, 9 AM to 6 PM Eastern Time.'
+        text: 'Our funding specialists are available Monday through Friday, 9 AM to 6 PM ET.'
       };
     }
     if (/\b(contact|email|phone|number|call|reach)\b/.test(t)) {
       return {
         clip: 'faq-contact',
-        text: 'You can reach our team anytime at ' + EMAIL + ' or call ' + PHONE_DISPLAY + ' (Mon–Fri, 9 AM–6 PM ET).'
+        text: 'Reach our team at ' + EMAIL + ' or call ' + PHONE_DISPLAY + ' (Mon–Fri, 9 AM–6 PM ET).'
       };
     }
     if (looksLikeQuestion) {
       return {
         clip: 'faq-general',
-        text: "A Raven Advance funding specialist will be happy to answer that directly for you! Let's wrap up a couple quick details so they can follow up."
+        text: "A Raven Advance specialist can answer that directly. Let's grab a few quick details so they can follow up."
       };
     }
     return null;
@@ -542,14 +807,18 @@
   function addBotMessage(text, clipId, autoListenAfter) {
     var row = el('div', 'rc-row rc-bot');
     row.appendChild(el('div', 'rc-mini', BIRD_SVG));
-    row.appendChild(el('div', 'rc-bubble', esc(text)));
+    var bubble = el('div', 'rc-bubble', esc(text));
+    row.appendChild(bubble);
     msgs.appendChild(row);
     scrollDown();
-    speakClip(clipId, function () {
-      if (autoListenAfter && voiceMode && !ended && stepIndex < STEPS.length - 1) {
-        startListening();
-      }
-    });
+    if (clipId) {
+      speakClip(clipId, function () {
+        if (autoListenAfter && voiceMode && !ended && stepIndex < STEPS.length - 1) {
+          startListening();
+        }
+      });
+    }
+    return bubble;
   }
 
   function addUserMessage(text) {
@@ -771,8 +1040,8 @@
     renderChips(null);
     gaEvent('receptionist_lead_submitted', { method: method });
     var msg = method === 'api'
-      ? "Thank you so much! Your request is in, and a Raven Advance funding specialist will reach out during business hours (Mon–Fri, 9 AM–6 PM ET). In the meantime, feel free to grab our free funding readiness checklist below!"
-      : "Thanks so much! Just tap the button below to finish sending your pre-filled request on our contact page, or grab our free funding readiness checklist anytime.";
+      ? "You're all set. A Raven Advance specialist will reach out Mon–Fri, 9 AM–6 PM ET. Grab our free readiness checklist below."
+      : "Tap the button below to finish sending your pre-filled request on our contact page, or grab the readiness checklist below.";
     addBotMessage(msg, method === 'api' ? 'success-api' : 'success-handoff', false);
 
     var row = el('div', 'rc-row rc-bot');
@@ -801,11 +1070,9 @@
     call.href = PHONE_TEL;
     actions.appendChild(call);
 
-    if (method === 'handoff') {
-      var mail = el('a', 'rc-cta rc-cta-outline', 'Email ' + EMAIL);
-      mail.href = buildMailtoHref();
-      actions.appendChild(mail);
-    }
+    var mail = el('a', 'rc-cta rc-cta-outline', 'Email ' + EMAIL);
+    mail.href = buildMailtoHref();
+    actions.appendChild(mail);
 
     row.appendChild(actions);
     msgs.appendChild(row);
@@ -813,18 +1080,20 @@
   }
 
   function attemptSubmit() {
-    if (ended) return;
     if (!consentCheckbox || !consentCheckbox.checked) {
       if (consentErr) {
-        consentErr.textContent = 'Please check the consent box above before submitting.';
+        consentErr.textContent = 'Please check the permission box above before submitting.';
         consentErr.classList.add('rc-show');
       }
       return;
     }
     if (consentErr) consentErr.classList.remove('rc-show');
 
-    var tokenInput = panel.querySelector('input[name="cf-turnstile-response"]');
-    var token = tsToken || (tokenInput && tokenInput.value) || '';
+    var token = tsToken;
+    if (!token && window.turnstile && tsWidgetId !== null) {
+      try { token = window.turnstile.getResponse(tsWidgetId) || ''; } catch (e) {}
+    }
+
     if (!token) {
       if (tsFailed) {
         showSuccessActions('handoff');
@@ -855,7 +1124,7 @@
       sms_opt_in: true,
       sms_consent_version: 'ravenadv-receptionist-2026-12-26',
       page_path: location.pathname,
-      source: 'ravenadv.biz talking receptionist',
+      source: 'ravenadv.biz voice wave assistant',
       turnstile_token: token
     };
 
@@ -880,31 +1149,21 @@
     ended = true;
     data = {};
     renderChips(null);
-    addBotMessage("No problem at all! I won't submit anything or have anyone contact you. Thanks for stopping by, and have a wonderful day!", 'opt-out', false);
+    addBotMessage("No problem. I won't submit anything or have anyone contact you. Have a great day.", 'opt-out', false);
     try { sessionStorage.setItem(SESSION_DISMISSED_KEY, '1'); } catch (e) {}
     setTimeout(function () {
       if (ended) closePanel();
     }, 3400);
   }
 
-  /* ---------------- Guided Flow Engine ---------------- */
-  function handleUserInput(raw) {
-    var text = String(raw || '').trim();
-    if (!text) return;
-    if (input) input.value = '';
-    addUserMessage(text);
-
-    if (STOP_RE.test(text)) {
-      handleOptOut();
-      return;
-    }
-
+  /* ---------------- Swappable Conversation Engines (Guided vs Live) ---------------- */
+  function handleGuidedInput(text) {
     if (ended) {
       var faqAfter = matchFaq(text);
       if (faqAfter) {
         addBotMessage(faqAfter.text, faqAfter.clip, false);
       } else {
-        addBotMessage("You can reach a Raven Advance funding specialist at " + EMAIL + " or " + PHONE_DISPLAY + " (Mon–Fri, 9 AM–6 PM ET). You can also tap restart up top anytime.", 'faq-after', false);
+        addBotMessage("You can reach a specialist at " + EMAIL + " (Mon–Fri, 9 AM–6 PM ET), or tap restart anytime.", 'faq-after', false);
       }
       return;
     }
@@ -917,7 +1176,7 @@
       } else if (/^(no|nope|nah|decline|don'?t)\b/i.test(text)) {
         handleOptOut();
       } else {
-        addBotMessage("Just check the consent box right above and tap submit, or let me know if you'd rather stop.", 'val-consent', false);
+        addBotMessage("Check the permission box above and tap submit, or tell me to stop.", 'val-consent', false);
       }
       return;
     }
@@ -934,13 +1193,13 @@
     if (st.key === 'phone') {
       var digits = text.replace(/\D/g, '');
       if (digits.length < 7) {
-        addBotMessage("Hmm, could you share a phone number with at least 7 digits so a specialist can reach you?", 'val-phone', true);
+        addBotMessage("Drop a phone number with at least 7 digits so a specialist can reach you.", 'val-phone', true);
         return;
       }
     }
     if (st.key === 'email') {
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text)) {
-        addBotMessage("That doesn't quite look like an email address — could you enter one like name@company.com?", 'val-email', true);
+        addBotMessage("That doesn't look like an email. Enter one like name@company.com.", 'val-email', true);
         return;
       }
     }
@@ -958,6 +1217,120 @@
     addBotMessage(nextV.text, nextV.clip, true);
   }
 
+  /* Phase 2 live OmniBrain streaming engine (active only when RAVEN_ASSISTANT_MODE === 'live' & endpoint configured) */
+  function handleLiveInput(text) {
+    stopSpeaking();
+    renderChips(null);
+    var mySeq = ++speakSeq;
+    setStageStatus('thinking');
+    startWaveLoop();
+
+    liveHistory.push({ role: 'user', content: text });
+    if (liveHistory.length > 16) liveHistory = liveHistory.slice(-16);
+
+    var bubble = addBotMessage('…', null, false);
+    var fullReply = '';
+    var controller = typeof AbortController === 'function' ? new AbortController() : null;
+    liveAbort = controller;
+
+    fetch(window.RAVEN_ASSISTANT_ENDPOINT, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'text/event-stream, application/json'
+      },
+      body: JSON.stringify({
+        sessionId: liveSessionId,
+        text: text,
+        pagePath: location.pathname,
+        history: liveHistory.slice(0, -1),
+        tts: speakOn,
+        turnstileToken: tsToken || undefined
+      }),
+      signal: controller ? controller.signal : undefined
+    }).then(function (res) {
+      if (!res.ok) throw new Error('live status ' + res.status);
+      var ct = (res.headers.get('content-type') || '').toLowerCase();
+      if (ct.indexOf('text/event-stream') >= 0 && res.body && res.body.getReader) {
+        var reader = res.body.getReader();
+        var dec = new TextDecoder();
+        var buf = '';
+        function pump() {
+          return reader.read().then(function (chunk) {
+            if (chunk.done) return;
+            buf += dec.decode(chunk.value, { stream: true });
+            var parts = buf.split('\n\n');
+            buf = parts.pop() || '';
+            parts.forEach(function (block) {
+              if (mySeq !== speakSeq) return;
+              var evType = 'message';
+              var dataLines = [];
+              block.split('\n').forEach(function (line) {
+                if (line.indexOf('event:') === 0) evType = line.slice(6).trim();
+                else if (line.indexOf('data:') === 0) dataLines.push(line.slice(5).trim());
+              });
+              if (!dataLines.length) return;
+              try {
+                var payload = JSON.parse(dataLines.join('\n'));
+                if (evType === 'text' && payload.delta) {
+                  fullReply += payload.delta;
+                  bubble.textContent = fullReply;
+                  scrollDown();
+                } else if (evType === 'reply' && payload.text) {
+                  fullReply = payload.text;
+                  bubble.textContent = fullReply;
+                  scrollDown();
+                } else if (evType === 'audio' && speakOn && payload.pcm16) {
+                  enqueuePcm16Base64(payload.pcm16, payload.sampleRate || 24000, mySeq);
+                } else if (evType === 'lead' && payload.fields) {
+                  Object.assign(data, payload.fields);
+                }
+              } catch (e) {}
+            });
+            return pump();
+          });
+        }
+        return pump();
+      }
+      return res.json().then(function (j) {
+        if (mySeq !== speakSeq) return;
+        fullReply = j.reply || j.text || '';
+        bubble.textContent = fullReply || "I'm here to help with your business funding request.";
+        scrollDown();
+        if (speakOn && j.audio && j.audio.pcm16) {
+          enqueuePcm16Base64(j.audio.pcm16, j.audio.sampleRate || 24000, mySeq);
+        }
+      });
+    }).then(function () {
+      if (mySeq !== speakSeq) return;
+      if (fullReply) liveHistory.push({ role: 'assistant', content: fullReply });
+      if (!isSpeakingNow) setStageStatus(listening ? 'listening' : 'idle');
+    }).catch(function () {
+      if (mySeq !== speakSeq) return;
+      if (bubble && bubble.parentNode) bubble.parentNode.remove();
+      setStageStatus('idle');
+      handleGuidedInput(text);
+    });
+  }
+
+  function handleUserInput(raw) {
+    var text = String(raw || '').trim();
+    if (!text) return;
+    if (input) input.value = '';
+    addUserMessage(text);
+
+    if (STOP_RE.test(text)) {
+      handleOptOut();
+      return;
+    }
+
+    if (isLiveMode()) {
+      handleLiveInput(text);
+      return;
+    }
+    handleGuidedInput(text);
+  }
+
   /* ---------------- Open / Close / Greeting ---------------- */
   function hideGreeting(markDismissed) {
     if (greetTimer) { clearTimeout(greetTimer); greetTimer = null; }
@@ -967,6 +1340,7 @@
     }
     if (launcher && (!panel || !panel.classList.contains('rc-open'))) {
       launcher.classList.remove('rc-hidden');
+      stopWaveLoop();
     }
   }
 
@@ -974,18 +1348,16 @@
     if (panel.classList.contains('rc-open')) return;
     try { sessionStorage.setItem(SESSION_SHOWN_KEY, '1'); } catch (e) {}
     launcher.classList.add('rc-hidden');
-    mountStageIn(greetStageSlot);
     greetCard.classList.add('rc-open');
-    ensureAvatar();
+    mountStageIn(greetStageSlot);
   }
 
   function openPanel(mode) {
     /* mode: 'talk' | 'type' | 'launcher' */
     hideGreeting(true);
     if (launcher) launcher.classList.add('rc-hidden');
-    mountStageIn(panelStageSlot);
     panel.classList.add('rc-open');
-    ensureAvatar();
+    mountStageIn(panelStageSlot);
     gaEvent('receptionist_open', { trigger: mode || 'launcher' });
 
     if (mode === 'talk') {
@@ -1001,6 +1373,7 @@
       stepIndex = 0;
       ended = false;
       data = {};
+      liveHistory = [];
       msgs.innerHTML = '';
       renderChips(STEPS[0].chips);
       addBotMessage(GREETING.text, GREETING.clip, mode === 'talk');
@@ -1016,6 +1389,7 @@
   function closePanel() {
     stopListening();
     stopSpeaking();
+    stopWaveLoop();
     panel.classList.remove('rc-open');
     try { sessionStorage.setItem(SESSION_DISMISSED_KEY, '1'); } catch (e) {}
     if (launcher) launcher.classList.remove('rc-hidden');
@@ -1028,6 +1402,7 @@
     ended = false;
     stepIndex = 0;
     data = {};
+    liveHistory = [];
     tsToken = '';
     tsFailed = false;
     msgs.innerHTML = '';
@@ -1039,31 +1414,33 @@
   }
 
   function build() {
-    /* Shared 3D avatar stage (moves seamlessly between greeting card and panel) */
-    avatarStage = el('div', 'rc-avatar-stage');
-    var fallbackImg = document.createElement('img');
-    fallbackImg.className = 'rc-avatar-fallback';
-    fallbackImg.src = AVATAR_PORTRAIT_URL;
-    fallbackImg.alt = 'Ava, Raven Advance AI Receptionist';
-    fallbackImg.loading = 'lazy';
-    avatarStage.appendChild(fallbackImg);
+    /* Shared zero-GPU Voice Wave stage (moves seamlessly between greeting card and panel) */
+    waveStage = el('div', 'rc-wave-stage');
+    waveCanvas = document.createElement('canvas');
+    waveCanvas.className = 'rc-wave-canvas';
+    waveCanvas.setAttribute('aria-hidden', 'true');
+    waveCtx = waveCanvas.getContext('2d');
+    waveStage.appendChild(waveCanvas);
 
-    avatarCanvasWrap = el('div', 'rc-avatar-canvas');
-    avatarStage.appendChild(avatarCanvasWrap);
+    var topBar = el('div', 'rc-wave-bar');
+    var statusPill = el('div', 'rc-wave-status');
+    statusPill.appendChild(el('span', 'rc-wave-dot'));
+    stageStatusText = el('span', '', 'Ready');
+    statusPill.appendChild(stageStatusText);
+    topBar.appendChild(statusPill);
+    waveStage.appendChild(topBar);
 
-    var badge = el('div', 'rc-stage-badge');
-    badge.appendChild(el('span', 'rc-stage-dot'));
-    stageBadgeText = el('span', '', 'Ava · AI Receptionist');
-    badge.appendChild(stageBadgeText);
-    avatarStage.appendChild(badge);
+    var bottomBar = el('div', 'rc-wave-bar rc-wave-bar-bottom');
+    bottomBar.appendChild(el('span', 'rc-wave-ai-label', "Omni · AI assistant"));
+    waveStage.appendChild(bottomBar);
 
     /* Small launcher button */
     launcher = el('button', 'rc-launcher');
     launcher.type = 'button';
-    launcher.setAttribute('aria-label', 'Open Ava, Raven Advance AI receptionist');
+    launcher.setAttribute('aria-label', "Open Omni, Raven Advance assistant");
     launcher.innerHTML =
       '<span class="rc-launcher-icon">' + BIRD_SVG + '</span>' +
-      '<span>Talk to Ava</span>' +
+      '<span>Talk to Omni</span>' +
       '<span class="rc-launcher-dot" aria-hidden="true"></span>';
     launcher.addEventListener('click', function () { openPanel('launcher'); });
     document.body.appendChild(launcher);
@@ -1071,13 +1448,13 @@
     /* Slide-up greeting card */
     greetCard = el('aside', 'rc-greet');
     greetCard.setAttribute('role', 'dialog');
-    greetCard.setAttribute('aria-label', 'Ava, Raven Advance AI receptionist greeting');
+    greetCard.setAttribute('aria-label', "Omni, Raven Advance assistant greeting");
 
     var gHead = el('div', 'rc-greet-head');
     gHead.appendChild(el('div', 'rc-avatar', BIRD_SVG));
     gHead.appendChild(el('div', 'rc-greet-title',
-      '<div class="rc-greet-name">Ava &middot; AI Receptionist</div>' +
-      '<div class="rc-greet-sub">Raven Advance &middot; Online now</div>'));
+      '<div class="rc-greet-name">Omni</div>' +
+      '<div class="rc-greet-sub">AI assistant &middot; Raven Advance</div>'));
     var gClose = el('button', 'rc-head-btn', '&times;');
     gClose.type = 'button';
     gClose.setAttribute('aria-label', 'Dismiss greeting');
@@ -1109,19 +1486,18 @@
     /* Main dialog panel */
     panel = el('section', 'rc-panel');
     panel.setAttribute('role', 'dialog');
-    panel.setAttribute('aria-label', 'Ava, Raven Advance AI Receptionist');
+    panel.setAttribute('aria-label', "Omni, Raven Advance assistant");
 
     var head = el('div', 'rc-head');
     head.appendChild(el('div', 'rc-avatar', BIRD_SVG));
     head.appendChild(el('div', 'rc-head-text',
-      '<div class="rc-head-name">Ava</div>' +
-      '<div class="rc-head-sub">AI Receptionist &middot; Raven Advance</div>'));
+      '<div class="rc-head-name">Omni</div>' +
+      '<div class="rc-head-sub">AI assistant &middot; Raven Advance</div>'));
 
     speakerBtn = el('button', 'rc-head-btn');
     speakerBtn.type = 'button';
-    speakerBtn.setAttribute('aria-label', 'Mute or unmute Ava');
-    speakerBtn.setAttribute('aria-pressed', 'false');
-    speakerBtn.title = 'Unmute Ava';
+    speakerBtn.setAttribute('aria-label', 'Mute or unmute voice');
+    speakerBtn.setAttribute('aria-pressed', 'false');    speakerBtn.title = 'Unmute voice';
     speakerBtn.innerHTML = SPEAKER_OFF_SVG;
     speakerBtn.addEventListener('click', function () { setSpeaker(!speakOn); });
 
@@ -1190,7 +1566,7 @@
     input = el('input', 'rc-input');
     input.type = 'text';
     input.placeholder = 'Type or tap mic to speak…';
-    input.setAttribute('aria-label', 'Message Ava');
+    input.setAttribute('aria-label', 'Message Omni');
 
     var sendBtn = el('button', 'rc-iconbtn rc-send');
     sendBtn.type = 'submit';
@@ -1210,34 +1586,23 @@
       }
     });
 
+    window.addEventListener('resize', resizeWaveCanvas);
+
     /* Read-only diagnostic helper for automated testing */
-    window.__ravenAvatarDebug = function () {
-      var maxMorph = 0;
-      var morphCount = 0;
-      var audioState = null;
-      try {
-        if (avatar && avatar.renderer && avatar.renderer.faceMeshes) {
-          avatar.renderer.faceMeshes.forEach(function (m) {
-            if (m && m.morphTargetInfluences) {
-              for (var i = 0; i < m.morphTargetInfluences.length; i++) {
-                morphCount++;
-                if (m.morphTargetInfluences[i] > maxMorph) maxMorph = m.morphTargetInfluences[i];
-              }
-            }
-          });
-        }
-        if (avatar && avatar.context) audioState = avatar.context.state;
-      } catch (e) {}
+    window.__ravenWaveDebug = function () {
       return {
-        webgl2: hasWebGL2(),
-        avatarReady: avatarReady,
-        avatarFailed: avatarFailed,
+        mode: isLiveMode() ? 'live' : 'guided',
+        state: stageMode,
         speaking: isSpeakingNow,
+        listening: listening,
         speakOn: speakOn,
         lastClip: lastClipId,
-        audioState: audioState,
-        morphCount: morphCount,
-        maxMorph: maxMorph
+        audioState: audioCtx ? audioCtx.state : null,
+        waveEnergy: Number(waveEnergy.toFixed(4)),
+        peakWaveEnergy: Number(peakWaveEnergy.toFixed(4)),
+        framesRendered: framesRendered,
+        reducedMotion: reducedMotion,
+        avatarLoaded: false
       };
     };
 
@@ -1260,3 +1625,4 @@
     build();
   }
 })();
+

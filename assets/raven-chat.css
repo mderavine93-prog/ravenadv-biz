@@ -471,81 +471,99 @@
   body:has(.dock) .rc-greet { bottom: 74px; }
 }
 
-/* ---------- 3D Talking Avatar Stage ---------- */
-.rc-avatar-stage {
+/* ---------- Zero-GPU Branded Voice Wave Stage ---------- */
+.rc-wave-stage {
   position: relative;
   width: 100%;
-  height: 176px;
-  background: radial-gradient(circle at 50% 34%, #233e63 0%, #112238 68%, #0b1626 100%);
+  height: 148px;
+  background: radial-gradient(circle at 50% 42%, #1d3557 0%, #102036 62%, #0a1423 100%);
   overflow: hidden;
   border-bottom: 1px solid rgba(201,164,92,.35);
   flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
 }
-.rc-panel .rc-avatar-stage {
-  height: 164px;
+.rc-panel .rc-wave-stage {
+  height: 132px;
 }
-.rc-avatar-canvas {
+.rc-wave-canvas {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-  opacity: 0;
-  transition: opacity .3s ease;
-}
-.rc-avatar-stage.rc-3d-ready .rc-avatar-canvas {
-  opacity: 1;
-}
-.rc-avatar-fallback {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  object-position: center bottom;
   display: block;
-  transition: opacity .3s ease;
-}
-.rc-avatar-stage.rc-3d-ready .rc-avatar-fallback {
-  opacity: 0;
   pointer-events: none;
 }
-.rc-avatar-stage.rc-speaking {
+.rc-wave-stage.rc-speaking {
   box-shadow: inset 0 0 0 2px rgba(201,164,92,.65);
 }
-.rc-stage-badge {
-  position: absolute;
-  left: 10px;
-  bottom: 8px;
+.rc-wave-stage.rc-listening {
+  box-shadow: inset 0 0 0 2px rgba(46,204,113,.65);
+}
+.rc-wave-stage.rc-thinking {
+  box-shadow: inset 0 0 0 2px rgba(216,196,145,.5);
+}
+.rc-wave-bar {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 11px 0;
+  pointer-events: none;
+}
+.rc-wave-bar-bottom {
+  padding: 0 11px 8px;
+}
+.rc-wave-status {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 9px;
+  padding: 3px 9px;
   border-radius: 999px;
-  background: rgba(11,22,38,.78);
+  background: rgba(10,20,35,.78);
   border: 1px solid rgba(201,164,92,.45);
   color: #faf6ee;
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 700;
   letter-spacing: .01em;
-  pointer-events: none;
-  z-index: 2;
 }
-.rc-stage-dot {
+.rc-wave-dot {
   width: 7px;
   height: 7px;
   border-radius: 50%;
   background: #2ecc71;
   flex: 0 0 auto;
 }
-.rc-avatar-stage.rc-speaking .rc-stage-dot {
+.rc-wave-stage.rc-speaking .rc-wave-dot {
   background: #c9a45c;
   animation: rc-pulse 1s infinite;
 }
-.rc-avatar-thumb {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
+.rc-wave-stage.rc-listening .rc-wave-dot {
+  background: #2ecc71;
+  animation: rc-pulse .9s infinite;
+}
+.rc-wave-stage.rc-thinking .rc-wave-dot {
+  background: #e5c67a;
+  animation: rc-pulse 1.1s infinite;
+}
+.rc-wave-ai-label {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(10,20,35,.72);
+  border: 1px solid rgba(250,246,238,.16);
+  color: #d8c491;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: .01em;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 @media (max-width: 520px) {
@@ -554,23 +572,23 @@
     bottom: 10px;
     width: calc(100vw - 20px);
   }
-  .rc-avatar-stage {
-    height: 138px;
+  .rc-wave-stage {
+    height: 124px;
   }
-  .rc-panel .rc-avatar-stage {
-    height: 122px;
+  .rc-panel .rc-wave-stage {
+    height: 108px;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .rc-avatar-canvas,
-  .rc-avatar-fallback,
   .rc-greet,
   .rc-panel,
   .rc-launcher {
     transition: none !important;
   }
-  .rc-avatar-stage.rc-speaking .rc-stage-dot,
+  .rc-wave-stage.rc-speaking .rc-wave-dot,
+  .rc-wave-stage.rc-listening .rc-wave-dot,
+  .rc-wave-stage.rc-thinking .rc-wave-dot,
   .rc-pulse-dot {
     animation: none !important;
   }

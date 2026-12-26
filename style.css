@@ -147,3 +147,10 @@ html,body{overflow-x:clip}
   .copy .actions{display:flex!important;flex-direction:column!important;flex-wrap:wrap!important;align-items:stretch!important;justify-content:center!important;gap:10px!important;width:100%!important;max-width:100%!important;margin-top:20px!important}
   .copy .btn{width:100%!important;max-width:100%!important;min-height:46px!important;height:auto!important;padding:11px 16px!important;white-space:normal!important;text-align:center!important;justify-content:center!important;box-sizing:border-box!important;font-size:15px!important}
 }
+
+@media(min-width:741px){
+  .omni-help-bar{max-width:min(1080px,calc(100% - 32px));margin:6px auto 0;padding:7px 14px;border-radius:14px}
+  .omni-help-inner{flex-wrap:nowrap;gap:10px}
+  .omni-help-lead{font-size:13.5px;white-space:nowrap}
+  .omni-help-phone,.omni-help-talk,.omni-help-guide{min-height:44px;padding:0 13px;font-size:13.5px}
+}

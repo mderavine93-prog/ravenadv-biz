@@ -99,3 +99,7 @@ input[type=range]::-webkit-slider-thumb{appearance:none;width:16px;height:16px;b
 @media(min-width:1051px) and (max-width:1260px){header .phone{display:none}}
 #refi input{box-sizing:border-box}
 #refi label{min-width:0}
+
+/* v3: keep hero CTA labels on one line; bigger mobile dock tap targets */
+.copy .btn{white-space:nowrap}
+@media(max-width:740px){.dock a{min-height:44px;padding-top:6px;padding-bottom:6px}}

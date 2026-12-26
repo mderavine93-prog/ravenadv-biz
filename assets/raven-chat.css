@@ -627,3 +627,65 @@
 @media (prefers-contrast: more) {
   .rc-bubble, .rc-caption { color: #000; }
 }
+
+/* ---------- Omni v3 (20261226e): consultant bar, sharper hierarchy, 44px taps ---------- */
+.rc-consult { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: #0e1a2b; border-bottom: 1px solid rgba(201,164,92,.45); }
+.rc-consult-call, .rc-consult-cb { flex: 1 1 0; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-radius: 12px; font: inherit; font-size: 13.5px; font-weight: 800; cursor: pointer; text-decoration: none; padding: 6px 8px; line-height: 1.15; text-align: center; border: 1.5px solid transparent; white-space: nowrap; }
+.rc-consult-call { background: #c9a45c; color: #0e1a2b; box-shadow: 0 2px 0 rgba(0,0,0,.18); }
+.rc-consult-call:hover { background: #d8ba77; }
+.rc-consult-cb { background: transparent; color: #faf6ee; border-color: rgba(201,164,92,.75); }
+.rc-consult-cb:hover { background: rgba(201,164,92,.16); }
+.rc-consult.rc-after .rc-consult-cb { background: #c9a45c; color: #0e1a2b; border-color: #c9a45c; order: -1; }
+.rc-consult-status { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 5px; font-size: 10.5px; font-weight: 700; color: #d8c491; white-space: nowrap; }
+.rc-consult-status::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: #2ecc71; }
+.rc-consult.rc-after .rc-consult-status::before { background: #d8c491; }
+.rc-consult svg { width: 15px; height: 15px; flex: 0 0 auto; }
+@media (max-width: 380px) { .rc-consult-status { display: none; } .rc-consult-call, .rc-consult-cb { font-size: 12.5px; } }
+
+.rc-greet-call { margin-top: 9px; min-height: 44px; display: flex; align-items: center; justify-content: center; gap: 7px; border-radius: 10px; border: 1.5px solid #0e1a2b; color: #0e1a2b; background: #fff; font-size: 13.5px; font-weight: 800; text-decoration: none; }
+.rc-greet-call:hover { background: #f3e8cf; }
+.rc-greet-call svg { width: 15px; height: 15px; }
+.rc-greet-btn { min-height: 44px; }
+
+.rc-offer-row { padding-left: 34px; }
+.rc-offer { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; max-width: 94%; padding: 10px; border-radius: 14px; background: #0e1a2b; border: 1px solid rgba(201,164,92,.55); }
+.rc-offer-call, .rc-offer-cb { min-height: 46px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-radius: 11px; font: inherit; font-size: 13.5px; font-weight: 800; cursor: pointer; text-decoration: none; padding: 6px 8px; text-align: center; line-height: 1.15; border: 1.5px solid transparent; }
+.rc-offer-call { background: #c9a45c; color: #0e1a2b; }
+.rc-offer-cb { background: transparent; color: #faf6ee; border-color: rgba(201,164,92,.8); }
+.rc-offer-note { grid-column: 1 / -1; font-size: 11px; color: #d8c491; text-align: center; }
+
+/* Duplicate caption removed: the same sentence already appears in the chat bubble */
+.rc-caption { display: none !important; }
+
+/* Clearer hierarchy */
+.rc-row.rc-bot .rc-bubble { background: #fff; border: 1px solid rgba(14,26,43,.10); border-left: 3px solid #c9a45c; color: #14202e; }
+.rc-row.rc-user .rc-bubble { background: #0e1a2b; color: #faf6ee; }
+.rc-bubble { font-size: 14.5px; line-height: 1.45; }
+.rc-chip { min-height: 44px; padding: 8px 14px; font-size: 13.5px; }
+.rc-chip.rc-page-chip { min-height: 44px; }
+.rc-tool { min-height: 44px; padding: 6px 12px; font-size: 12.5px; }
+.rc-toolbar { flex-wrap: wrap; overflow-x: visible; scrollbar-width: none; }
+.rc-toolbar::-webkit-scrollbar { display: none; }
+.rc-iconbtn { width: 44px; height: 44px; }
+.rc-input { min-height: 44px; font-size: 16px; }
+.rc-head-btn { width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
+.rc-lang-btn { min-height: 44px; min-width: 38px; padding: 6px 9px; }
+/* Status text overflowed the bar on phones; the offer card already states hours */
+.rc-consult-status { display: none; }
+@media (max-width: 520px) { .rc-head { gap: 4px; padding-left: 8px; padding-right: 8px; } .rc-head .rc-avatar { width: 34px; height: 34px; } }
+.rc-cta { min-height: 44px; }
+
+@media (max-width: 520px) {
+  .rc-panel { right: 6px; left: 6px; bottom: calc(6px + env(safe-area-inset-bottom)); width: auto; height: min(680px, calc(100dvh - 12px - env(safe-area-inset-bottom))); max-height: calc(100dvh - 12px - env(safe-area-inset-bottom)); border-radius: 16px; }
+  .rc-panel .rc-wave-stage { height: 84px; }
+  .rc-head { padding: 8px 10px; }
+  .rc-chips { gap: 7px; padding: 6px 10px 8px; }
+  .rc-offer-row { padding-left: 0; }
+  .rc-offer { max-width: 100%; }
+}
+@media (max-width: 740px) {
+  body:has(.dock) .rc-launcher, body:has(.dock) .rc-greet { bottom: calc(84px + env(safe-area-inset-bottom)); }
+}
+/* v3 polish: 44px header controls leave no room for the subtitle on the 384px desktop panel */
+.rc-panel .rc-head-sub { display: none; }
+.rc-panel .rc-head-name { white-space: nowrap; }

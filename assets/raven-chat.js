@@ -17,10 +17,10 @@
   var PHONE_DISPLAY = '(202) 517-8731';
   var PHONE_TEL = 'tel:+12025178731';
   var EMAIL = 'sales@ravenadv.org';
-  var SESSION_DISMISSED_KEY = 'rcReceptionistDismissed_20261226d';
-  var SESSION_SHOWN_KEY = 'rcReceptionistShown_20261226d';
+  var SESSION_DISMISSED_KEY = 'rcReceptionistDismissed_20261226e';
+  var SESSION_SHOWN_KEY = 'rcReceptionistShown_20261226e';
 
-  var ASSET_V = '?v=20261226d';
+  var ASSET_V = '?v=20261226e';
   var VOICE_BASE = '/assets/receptionist-voice/';
 
   /* Phase 2 swappable engine configuration (default: 'guided') */
@@ -1229,6 +1229,18 @@
     stepIndex++;
     syncProfile();
     var ack = warmAck(st.key, text);
+    if (st.key === 'amount' && !data.urgency && !triageStage) {
+      triageStage = 'urgency';
+      addBotMessage((ack ? ack + ' ' : '') + (lang === 'es' ? '¿Para cuándo lo necesitas?' : 'When do you need it?'), null, false);
+      renderChips(urgencyChips());
+      if (isHighAmount(text)) addConsultantOffer('amount');
+      return;
+    }
+    if (st.key === 'biz' && triageStage === 'industry') {
+      triageStage = 'done';
+      showTailoredPath(ack);
+      return;
+    }
 
     if (stepIndex >= STEPS.length - 1) {
       renderConsentStep();
@@ -1370,6 +1382,9 @@
   }
 
   function handleGuidedInputV2(text) {
+    if (flow === 'callback') { handleCallback(text); saveState(); return; }
+    noteHighIntent(text);
+    if (handleTriageInput(text)) { saveState(); return; }
     var action = isActionLabel(text);
     if (action === 'quiz') { startQuiz(); return; }
     if (action === 'calc') { startCalc(); return; }
@@ -1442,6 +1457,7 @@
     addNotice(rg || t('resumeNote'));
     var st = STEPS[stepIndex];
     if (!ended && st && st.key === 'consent' && data.email) renderConsentStep();
+    else if (!ended && st && st.key === 'amount') renderChips(openingChips());
     else if (!ended) renderChips((stepChips(st) || []).concat([t('book')]));
     else renderChips([t('book'), t('checklist')]);
     refreshLangUi();
@@ -1484,11 +1500,11 @@
         transcript = [];
         msgs.innerHTML = '';
         if (lang === 'es') {
-          renderChips(stepChips(STEPS[0]));
+          renderChips(openingChips());
           addBotMessage(ES_GREETING, null, false);
           if (mode === 'talk') setTimeout(startListening, 300);
         } else {
-          renderChips(STEPS[0].chips);
+          renderChips(openingChips());
           addBotMessage(GREETING.text, GREETING.clip, mode === 'talk');
         }
         var rg0 = returningGreeting();
@@ -1536,8 +1552,10 @@
     msgs.innerHTML = '';
     chips.innerHTML = '';
     started = true;
-    if (lang === 'es') { renderChips(stepChips(STEPS[0])); addBotMessage(ES_GREETING, null, false); }
-    else { renderChips(STEPS[0].chips); addBotMessage(GREETING.text, GREETING.clip, false); }
+    triageStage = null;
+    if (lang === 'es') { renderChips(openingChips()); addBotMessage(ES_GREETING, null, false); }
+    else { renderChips(openingChips()); addBotMessage(GREETING.text, GREETING.clip, false); }
+    refreshConsultBar();
     gaOmni('omni_start_fresh', {});
     if (input) input.focus();
   }
@@ -1545,11 +1563,11 @@
   var lastUserAskedIdentity = false;
 
   /* ======================================================================
-     Omni v2 (20261226d): 430-entry knowledge library + 20 approved upgrades
+     Omni v2 (20261226e): 430-entry knowledge library + 20 approved upgrades
      Guided mode only renders captions/bubbles for dynamic answers — the only
      audio is Max's cloned pre-rendered clips (greeting.mp3 etc). No browser TTS.
      ====================================================================== */
-  var V2 = '20261226d';
+  var V2 = '20261226e';
   var LS_STATE = 'rcOmniState_v2';
   var LS_MUTE = 'rcOmniMuted_v2';
   var LS_SPEED = 'rcOmniSpeed_v2';
@@ -1868,6 +1886,7 @@
     var lab = waveStage && waveStage.querySelector('.rc-wave-ai-label');
     if (lab) lab.textContent = t('aiLabel');
     if (speedBtn) speedBtn.setAttribute('aria-label', t('speedLabel'));
+    refreshConsultBar();
     setStageStatus(stageMode);
     updatePageChip();
   }
@@ -1941,7 +1960,8 @@
       (lang === 'es' ? 'Uso de fondos: ' : 'Use of funds: ') + quiz.use,
       t('discuss') + ': ' + opts.join(', ')
     ], t('disclaimer'));
-    renderChips([t('book'), t('cont'), t('checklist')]);
+    addConsultantOffer('quiz');
+    renderChips([t('cont'), t('checklist')]);
     saveState();
   }
   function suggestOptions(q) {
@@ -2093,7 +2113,7 @@
     consentCheckbox.checked = false;
     consentCheckbox.id = 'rc-consent-chk';
     lbl.appendChild(consentCheckbox);
-    lbl.appendChild(document.createTextNode(kind === 'book' ? t('consentBook') : t('consentCheck')));
+    lbl.appendChild(document.createTextNode(kind === 'checklist' ? t('consentCheck') : t('consentBook')));
     card.appendChild(lbl);
     card.appendChild(el('p', 'rc-consent-fine', lang === 'es'
       ? 'Raven Advance es un corredor de financiamiento comercial, no un prestamista. El consentimiento no es condición para financiamiento. Ver <a href="/privacy">Privacidad</a>.'
@@ -2125,6 +2145,7 @@
       'Use of funds: ' + (data.use || 'Not provided')
     ];
     if (data.callback) lines.push('Callback preference: ' + data.callback);
+    lines.push('Consultant brief: urgency=' + (urgencyLabel(data.urgency || profile.urgency) || 'not stated') + '; situation=' + (situationLabel(data.situation || profile.situation || pageSituation()) || 'not stated') + '; industry=' + (data.biz || profile.businessType || 'not stated') + '; amount=' + (data.amount || profile.amount || 'not stated'));
     if (quiz && quiz.amount) lines.push('Quiz: ' + [quiz.amount, quiz.rev, quiz.time, quiz.use].join(' / '));
     if (questionsAsked.length) lines.push('Questions asked: ' + questionsAsked.slice(-8).join(' | '));
     lines.push('Page: ' + location.href.split('#')[0]);
@@ -2176,7 +2197,7 @@
     if (!token) { leadDone('handoff', kind); return; }
     if (consentSubmitBtn) { consentSubmitBtn.disabled = true; consentSubmitBtn.textContent = '…'; }
     var payload = {
-      name: data.name || (kind === 'checklist' ? 'Checklist request' : ''),
+      name: data.name || (kind === 'checklist' ? 'Checklist request' : kind === 'callback' ? 'Callback request' : ''),
       business: data.biz || '', phone: data.phone || '', email: data.email || '',
       need: mapNeed(data.use), message: buildLeadSummary(),
       monthlyRevenue: mapMonthlyRevenue(data.rev), timeInBusiness: mapTimeInBusiness(data.time),
@@ -2312,7 +2333,7 @@
 
   /* ---------- Warm companion + per-person memory (Max, Dec 26 5:08 PM ET) ---------- */
   var LS_PROFILE = 'rcOmniProfile_v2';
-  var profile = { firstName: '', businessType: '', amount: '', city: '', topics: [], visits: 0 };
+  var profile = { firstName: '', businessType: '', amount: '', city: '', topics: [], visits: 0, urgency: '', situation: '' };
 
   function loadProfile() {
     try {
@@ -2343,6 +2364,8 @@
     if (data.amount) profile.amount = String(data.amount).slice(0, 40);
     var c = pageCity(); if (c) profile.city = c;
     profile.topics = questionsAsked.slice(-6);
+    if (data.urgency) profile.urgency = data.urgency;
+    if (data.situation) profile.situation = data.situation;
     saveProfile();
   }
   function firstName() { return profile.firstName || cleanFirstName(data.name); }
@@ -2355,7 +2378,7 @@
     var name = n ? ', ' + n : '';
     switch (stepKey) {
       case 'amount':
-        return es ? ('Perfecto' + name + (short ? ', ' + short : '') + '. Gracias por contarme.') : ('Got it' + name + (short ? ', around ' + short : '') + '. Thanks for telling me.');
+        return es ? ('Perfecto' + name + (short ? ', ' + amountPhrase(short, true) : '') + '. Gracias por contarme.') : ('Got it' + name + (short ? ', ' + amountPhrase(short, false) : '') + '. Thanks for telling me.');
       case 'biz':
         return es ? ('Me encanta' + name + '. Gracias por compartirlo.') : ('Love it' + name + '. Thanks for sharing that.');
       case 'time':
@@ -2375,19 +2398,324 @@
     }
   }
 
+  function amountPhrase(a, es) {
+    var s = String(a || '').trim();
+    if (/^(under|menos de|below|less than|up to|hasta)\b/i.test(s)) return es ? (/^menos de/i.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : 'menos de ' + s) : (/^under/i.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : 'under ' + s);
+    if (/^(not sure|no estoy)/i.test(s)) return es ? 'un monto aún por definir' : 'an amount you’re still deciding on';
+    if (/\+$/.test(s) || /\d\s*[kK]?\s*[–-]\s*\$?\d/.test(s)) return s;
+    return (es ? 'unos ' : 'around ') + s;
+  }
+
   function returningGreeting() {
     var n = profile.firstName;
     if (!n) return '';
     var es = lang === 'es';
     var bits = [];
-    if (profile.amount) bits.push((es ? 'unos ' : 'around ') + profile.amount);
+    if (profile.amount) bits.push(amountPhrase(profile.amount, es));
     if (profile.businessType) bits.push((es ? 'para tu negocio de ' : 'for your ') + profile.businessType + (es ? '' : ' business'));
     var s = es ? ('¡Hola de nuevo, ' + n + '!') : ('Welcome back, ' + n + '!');
     if (bits.length) s += es ? (' La última vez hablamos de ' + bits.join(' ') + '.') : (' Last time we talked about ' + bits.join(' ') + '.');
+    if (profile.urgency === 'week') s += es ? ' Me dijiste que lo necesitabas esta semana.' : ' You mentioned needing it this week.';
     s += es ? ' Sigamos donde lo dejamos.' : ' Let’s pick up where we left off.';
     return s;
   }
 
+
+  /* ======================================================================
+     Omni v3 (20261226e): consultant on the line in one tap, 3-tap urgency
+     triage, sharper copy, faster first answer (library preloaded on idle).
+     ====================================================================== */
+  var triageStage = null; /* null | 'urgency' | 'industry' | 'done' */
+  var consultBar = null, consultCall = null, consultCb = null, consultStatus = null;
+
+  var URGENCY = {
+    week: { en: 'Need it this week', es: 'Lo necesito esta semana' },
+    plan: { en: 'Planning ahead', es: 'Estoy planificando' },
+    compare: { en: 'Comparing options', es: 'Estoy comparando' }
+  };
+  var SITUATIONS = {
+    payroll: { en: 'Payroll crunch', es: 'Nómina urgente', kw: /payroll|n[oó]mina|pay (my )?(staff|employees|crew)/i },
+    equipment: { en: 'Equipment broke down', es: 'Equipo dañado', kw: /equipment (broke|break|down|repair)|broke down|repair|breakdown|equipo (dañado|roto|descompuesto)|reparaci/i },
+    inventory: { en: 'Inventory / supplies', es: 'Inventario / insumos', kw: /inventor|supplies|stock|insumos/i },
+    decline: { en: 'Bank turned me down', es: 'El banco me rechazó', kw: /bank (turned|declin|said no|reject)|declined|turned down|rejected|banco (me )?(rechaz|neg)|rechazad/i },
+    mca: { en: 'MCA payment relief', es: 'Alivio de pagos MCA', kw: /\bmca|merchant cash|stacked|daily payment|weekly payment|adelanto|pagos diarios/i },
+    cash: { en: 'Cash flow gap', es: 'Hueco de flujo de caja', kw: /cash ?flow|cash crunch|short on cash|gap|flujo de caja|falta de efectivo/i },
+    expansion: { en: 'Growth / expansion', es: 'Crecimiento / expansión', kw: /expan|grow|growth|new location|hire|crec|nueva ubicaci/i }
+  };
+
+  function L(o) { return lang === 'es' ? o.es : o.en; }
+  function urgencyLabel(k) { return k && URGENCY[k] ? URGENCY[k].en : ''; }
+  function situationLabel(k) { return k && SITUATIONS[k] ? SITUATIONS[k].en : ''; }
+  function urgencyChips() { return ['week', 'plan', 'compare'].map(function (k) { return L(URGENCY[k]); }); }
+  function pageSituation() {
+    var p = (location.pathname || '').toLowerCase();
+    if (/payroll/.test(p)) return 'payroll';
+    if (/equipment/.test(p)) return 'equipment';
+    if (/inventory|seasonal/.test(p)) return 'inventory';
+    if (/bank-decline|declin/.test(p)) return 'decline';
+    if (/invoice/.test(p)) return 'cash';
+    if (/emergency/.test(p)) return 'cash';
+    return '';
+  }
+  function openingChips() {
+    var es = lang === 'es';
+    var base = (stepChips(STEPS[0]) || []).slice();
+    var sit = pageSituation();
+    var extra = [];
+    if (sit) extra.push(L(SITUATIONS[sit]));
+    extra.push(L(URGENCY.week));
+    if (!sit) extra.push(es ? 'El banco me rechazó' : 'Bank turned me down');
+    extra.push(es ? 'Hablar con un consultor' : 'Talk to a consultant');
+    return base.concat(extra);
+  }
+  function matchUrgency(text) {
+    var s = String(text || '').toLowerCase();
+    for (var k in URGENCY) { if (s === URGENCY[k].en.toLowerCase() || s === URGENCY[k].es.toLowerCase()) return k; }
+    return '';
+  }
+  function matchSituation(text) {
+    var s = String(text || '').trim().toLowerCase();
+    for (var k in SITUATIONS) {
+      if (s === SITUATIONS[k].en.toLowerCase() || s === SITUATIONS[k].es.toLowerCase()) return k;
+    }
+    if (s.split(/\s+/).length <= 7) {
+      for (var k2 in SITUATIONS) { if (SITUATIONS[k2].kw.test(s)) return k2; }
+    }
+    return '';
+  }
+  function isConsultantAsk(text) {
+    return /^(talk to a consultant|speak (to|with) a consultant|consultant|call a consultant|hablar con un consultor|consultor)$/i.test(String(text || '').trim());
+  }
+  function isHighAmount(a) {
+    var s = String(a || '').toLowerCase();
+    if (/\$?\s*(150|200|250|300|400|500)\s*k|\$500k\+|\$150k/.test(s)) return true;
+    var n = parseMoney(s);
+    return !!(n && n >= 100000);
+  }
+  function detectUrgencyInText(text) {
+    var s = String(text || '').toLowerCase();
+    if (/\b(this week|today|tomorrow|asap|urgent|urgently|right away|immediately|emergency|esta semana|hoy|mañana|urgente|ya mismo|emergencia)\b/.test(s)) return 'week';
+    return '';
+  }
+
+  function noteHighIntent(text) {
+    var s = String(text || '');
+    var sit = '';
+    for (var k in SITUATIONS) { if (SITUATIONS[k].kw.test(s)) { sit = k; break; } }
+    if (sit && !data.situation) { data.situation = sit; profile.situation = sit; saveProfile(); }
+    var du = detectUrgencyInText(s);
+    if (du && !data.urgency) { data.urgency = du; profile.urgency = du; saveProfile(); }
+    if (sit === 'decline' || sit === 'mca' || sit === 'payroll' || du === 'week') {
+      setTimeout(function () { addConsultantOffer(sit || 'urgent'); }, 60);
+    }
+  }
+
+  function handleTriageInput(text) {
+    var st = STEPS[stepIndex];
+    if (ended || flow) return false;
+    if (isConsultantAsk(text)) { showConsultantChoice(); return true; }
+    var u = matchUrgency(text);
+    var sit = matchSituation(text);
+
+    if (triageStage === 'urgency') {
+      if (u) { setUrgency(u); askIndustryAfterUrgency(); return true; }
+      if (sit) { setSituation(sit); askIndustryAfterUrgency(); return true; }
+      if (isChipAnswer(text) || isQuestionLike(text)) { triageStage = null; return false; }
+      /* free text: treat as urgency note, move on */
+      if (detectUrgencyInText(text)) setUrgency('week');
+      triageStage = null;
+      return false;
+    }
+
+    if (st && st.key === 'amount' && !data.amount) {
+      var du = detectUrgencyInText(text);
+      if (u || sit || du) {
+        if (u || du) setUrgency(u || du);
+        if (sit) setSituation(sit);
+        triageStage = 'industry';
+        var n = firstName();
+        var lead = (u || du) === 'week'
+          ? (lang === 'es' ? 'Entendido' + (n ? ', ' + n : '') + ', vamos rápido.' : 'Understood' + (n ? ', ' + n : '') + ', let’s move fast.')
+          : (lang === 'es' ? 'Entendido' + (n ? ', ' + n : '') + '.' : 'Got it' + (n ? ', ' + n : '') + '.');
+        addBotMessage(lead + ' ' + (lang === 'es' ? '¿Qué tipo de negocio tienes?' : 'What kind of business do you run?'), null, false);
+        renderChips(stepChips(STEPS[1]));
+        if ((u || du) === 'week' || sit === 'decline' || sit === 'mca' || sit === 'payroll') addConsultantOffer('urgent');
+        return true;
+      }
+      return false;
+    }
+
+    if (triageStage === 'industry' && !data.biz && st && st.key === 'amount') {
+      if (isQuestionLike(text)) return false;
+      data.biz = text;
+      stepIndex = Math.max(stepIndex, 2); /* biz answered; next intake step is time */
+      syncProfile();
+      triageStage = 'done';
+      showTailoredPath(warmAck('biz', text));
+      return true;
+    }
+    if (sit && st && !/^(name|phone|email|consent)$/.test(st.key) && String(text).trim().split(/\s+/).length <= 4) {
+      setSituation(sit);
+      showTailoredPath('');
+      return true;
+    }
+    return false;
+  }
+
+  function setUrgency(k) { data.urgency = k; profile.urgency = k; saveProfile(); gaOmni('omni_urgency', { urgency: k }); }
+  function setSituation(k) { data.situation = k; profile.situation = k; if (!data.use) data.use = SITUATIONS[k].en; saveProfile(); gaOmni('omni_situation', { situation: k }); }
+
+  function askIndustryAfterUrgency() {
+    triageStage = 'industry';
+    var n = firstName();
+    var u = data.urgency;
+    var lead;
+    if (u === 'week') lead = lang === 'es' ? 'Entendido' + (n ? ', ' + n : '') + ', vamos rápido.' : 'Understood' + (n ? ', ' + n : '') + ', let’s move fast.';
+    else if (u === 'plan') lead = lang === 'es' ? 'Bien' + (n ? ', ' + n : '') + ', planificar con tiempo ayuda.' : 'Good' + (n ? ', ' + n : '') + ', planning ahead helps.';
+    else if (u === 'compare') lead = lang === 'es' ? 'Perfecto' + (n ? ', ' + n : '') + ', comparar es inteligente.' : 'Smart' + (n ? ', ' + n : '') + ', comparing options is the right move.';
+    else lead = lang === 'es' ? 'Gracias' + (n ? ', ' + n : '') + '.' : 'Thanks' + (n ? ', ' + n : '') + '.';
+    addBotMessage(lead + ' ' + (lang === 'es' ? '¿Qué tipo de negocio tienes?' : 'What kind of business do you run?'), null, false);
+    renderChips(stepChips(STEPS[1]));
+  }
+
+  function pathFor(sit, biz) {
+    var es = lang === 'es';
+    var b = String(biz || '').toLowerCase();
+    switch (sit) {
+      case 'payroll': return es ? 'Para nómina, normalmente revisamos capital de trabajo a corto plazo según tus depósitos.' : 'For payroll, we usually review short-term working capital based on your deposits.';
+      case 'equipment': return es ? 'Para un equipo dañado, revisamos financiamiento de equipo y capital de trabajo para la reparación.' : 'For a breakdown, we review equipment financing and working capital for the repair.';
+      case 'inventory': return es ? 'Para inventario, revisamos capital de trabajo y opciones basadas en ventas o facturas.' : 'For inventory, we review working capital and sales- or invoice-based options.';
+      case 'decline': return es ? 'Un rechazo del banco no cierra todas las puertas: comparamos socios externos que evalúan depósitos y flujo de caja.' : 'A bank decline doesn’t close every door. We compare third-party partners that weigh deposits and cash flow.';
+      case 'mca': return es ? 'Para pagos diarios o semanales pesados, revisamos opciones de consolidación o refinanciamiento con un especialista.' : 'For heavy daily or weekly payments, a specialist can review consolidation or refinance options with you.';
+      case 'expansion': return es ? 'Para crecer, revisamos líneas de crédito y capital de trabajo según tu perfil.' : 'For growth, we review lines of credit and working capital based on your profile.';
+      case 'cash': return es ? 'Para un hueco de flujo de caja, revisamos capital de trabajo y opciones basadas en facturas.' : 'For a cash-flow gap, we review working capital and invoice-based options.';
+    }
+    if (/truck|freight|cami/.test(b)) return es ? 'Para camiones, revisamos capital de trabajo, equipo y opciones para cubrir combustible y reparaciones mientras esperas pagos.' : 'For trucking, we review working capital, equipment, and options to cover fuel and repairs while you wait on payments.';
+    if (/restaurant|comida/.test(b)) return es ? 'Para restaurantes, revisamos capital de trabajo para nómina, inventario y equipo.' : 'For restaurants, we review working capital for payroll, inventory, and equipment.';
+    if (/construct|oficio/.test(b)) return es ? 'Para contratistas, revisamos capital de trabajo para materiales y nómina entre pagos del proyecto.' : 'For contractors, we review working capital for materials and payroll between project payments.';
+    return es ? 'Revisamos capital de trabajo, líneas de crédito y financiamiento de equipo según tu negocio.' : 'We review working capital, lines of credit, and equipment financing based on your business.';
+  }
+
+  function showTailoredPath(ack) {
+    var es = lang === 'es';
+    var n = firstName();
+    var sit = data.situation || pageSituation();
+    var amt = data.amount ? amountPhrase(data.amount, es) : '';
+    var biz = data.biz || '';
+    var head = es ? 'Tu ruta' + (n ? ', ' + n : '') + ':' : 'Your path' + (n ? ', ' + n : '') + ':';
+    var bits = [];
+    if (amt) bits.push(amt);
+    if (biz) bits.push(biz);
+    if (data.urgency) bits.push(L(URGENCY[data.urgency]).toLowerCase());
+    var lines = [];
+    if (bits.length) lines.push(bits.join(' · '));
+    lines.push(pathFor(sit, biz));
+    lines.push(es ? 'Un consultor puede revisar tu caso contigo, sin compromiso.' : 'A consultant can review your situation with you, no obligation.');
+    if (ack) addNotice(ack);
+    addSummaryCard(head, lines, es ? 'Raven Advance es un corredor de financiamiento comercial, no un prestamista. La aprobación depende de los socios financieros externos.' : 'Raven Advance is a commercial financing broker, not a lender. Approval depends on third-party funding partners.');
+    if (!msgs.querySelector('.rc-offer')) addConsultantOffer('path'); /* v3: don't stack a second identical offer */
+    renderChips([es ? 'Continuar mi solicitud' : 'Continue my request', t('quiz'), t('checklist')]);
+    syncProfile();
+    saveState();
+  }
+
+  function showConsultantChoice() {
+    var es = lang === 'es';
+    var live = isBusinessHoursET();
+    addBotMessage(live
+      ? (es ? 'Claro. Llama ahora al ' + PHONE_DISPLAY + ' o pide que un consultor te llame en unos 10 minutos.' : 'Sure. Call now at ' + PHONE_DISPLAY + ', or ask a consultant to call you back in about 10 minutes.')
+      : (es ? 'Ahora estamos fuera de horario (lun–vie, 9 AM–6 PM ET). Pide una llamada y un consultor te contactará la próxima mañana hábil.' : 'We’re after hours right now (Mon–Fri, 9 AM–6 PM ET). Request a callback and a consultant will reach out the next business morning.'), null, false);
+    addConsultantOffer('ask');
+  }
+
+  function phoneIcon() {
+    return '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" width="16" height="16"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1l-2.3 2.2z"/></svg>';
+  }
+
+  function addConsultantOffer(reason) {
+    var es = lang === 'es';
+    var live = isBusinessHoursET();
+    var row = el('div', 'rc-row rc-bot rc-offer-row');
+    var box = el('div', 'rc-offer');
+    box.setAttribute('data-reason', reason || '');
+    var call = el('a', 'rc-offer-call', phoneIcon() + '<span>' + (es ? 'Llamar a un consultor' : 'Call Consultant Now') + '</span>');
+    call.href = PHONE_TEL;
+    call.addEventListener('click', function () { gaOmni('omni_call_consultant', { where: 'offer', reason: reason || '' }); });
+    var cb = el('button', 'rc-offer-cb', es ? 'Llamada en 10 min' : 'Request 10-Min Callback');
+    cb.type = 'button';
+    cb.addEventListener('click', function () { stopSpeaking(); startCallback('offer'); });
+    if (live) { box.appendChild(call); box.appendChild(cb); }
+    else { box.appendChild(cb); box.appendChild(call); }
+    box.appendChild(el('span', 'rc-offer-note', live
+      ? (es ? 'Consultores disponibles ahora · lun–vie, 9 AM–6 PM ET' : 'Consultants available now · Mon–Fri, 9 AM–6 PM ET')
+      : (es ? 'Fuera de horario · respuesta la próxima mañana hábil' : 'After hours · reply next business morning')));
+    row.appendChild(box);
+    msgs.appendChild(row);
+    scrollDown();
+    gaOmni('omni_consultant_offer', { reason: reason || '' });
+  }
+
+  /* Quick callback: phone + unchecked consent only (no multi-step gate) */
+  function startCallback(where) {
+    flow = 'callback';
+    leadKind = 'callback';
+    gaOmni('omni_callback_start', { where: where || '' });
+    var es = lang === 'es';
+    if (data.phone) { flowData = { step: 'consent' }; renderLeadConsent('callback'); return; }
+    flowData = { step: 'phone' };
+    addBotMessage(es ? '¿A qué número te llama el consultor? Solo tu teléfono y listo.' : 'What number should the consultant call? Just your phone and you’re done.', null, false);
+    renderChips(null);
+    if (input) { try { input.focus({ preventScroll: true }); } catch (e) {} }
+  }
+  function handleCallback(text) {
+    var es = lang === 'es';
+    if (flowData.step === 'phone') {
+      var digits = text.replace(/\D/g, '');
+      if (digits.length < 7) {
+        var nm = cleanFirstName(text);
+        if (nm && !/\d/.test(text)) { data.name = text; addBotMessage((es ? 'Mucho gusto, ' : 'Nice to meet you, ') + nm + '. ' + (es ? '¿Cuál es tu número?' : 'What’s your number?'), null, false); return; }
+        addBotMessage(t('badPhone'), null, false); return;
+      }
+      data.phone = text;
+      flowData.step = 'consent';
+      renderLeadConsent('callback');
+      return;
+    }
+    if (/^(yes|s[ií]|yeah|ok|okay|claro)\b/i.test(text)) { if (consentCheckbox) consentCheckbox.checked = true; submitLeadForm('callback'); }
+  }
+
+  function refreshConsultBar() {
+    if (!consultBar) return;
+    var es = lang === 'es';
+    var live = isBusinessHoursET();
+    consultBar.classList.toggle('rc-after', !live);
+    consultCall.querySelector('span').textContent = es ? 'Llamar a un consultor' : 'Call Consultant Now';
+    consultCall.setAttribute('aria-label', (es ? 'Llamar a un consultor al ' : 'Call a consultant at ') + PHONE_DISPLAY);
+    consultCb.textContent = es ? 'Llamada en 10 min' : 'Request 10-Min Callback';
+    consultStatus.textContent = live ? (es ? 'Disponibles ahora' : 'Available now') : (es ? 'Fuera de horario' : 'After hours');
+  }
+
+  function buildConsultBar() {
+    consultBar = el('div', 'rc-consult');
+    consultBar.setAttribute('role', 'group');
+    consultBar.setAttribute('aria-label', 'Talk to a consultant');
+    consultCall = el('a', 'rc-consult-call', phoneIcon() + '<span>Call Consultant Now</span>');
+    consultCall.href = PHONE_TEL;
+    consultCall.addEventListener('click', function () { gaOmni('omni_call_consultant', { where: 'bar' }); });
+    consultCb = el('button', 'rc-consult-cb', 'Request 10-Min Callback');
+    consultCb.type = 'button';
+    consultCb.addEventListener('click', function () {
+      stopSpeaking();
+      if (!started) { started = true; }
+      startCallback('bar');
+    });
+    consultStatus = el('span', 'rc-consult-status', '');
+    consultBar.appendChild(consultCall);
+    consultBar.appendChild(consultCb);
+    consultBar.appendChild(consultStatus);
+    refreshConsultBar();
+    return consultBar;
+  }
   function build() {
     /* Shared zero-GPU Voice Wave stage (moves seamlessly between greeting card and panel) */
     waveStage = el('div', 'rc-wave-stage');
@@ -2455,6 +2783,10 @@
     gActs.appendChild(talkBtn);
     gActs.appendChild(typeBtn);
     gBody.appendChild(gActs);
+    var gCall = el('a', 'rc-greet-call', phoneIcon() + '<span>Call Consultant Now · (202) 517-8731</span>');
+    gCall.href = PHONE_TEL;
+    gCall.addEventListener('click', function () { gaOmni('omni_call_consultant', { where: 'greeting' }); });
+    gBody.appendChild(gCall);
     greetCard.appendChild(gBody);
     document.body.appendChild(greetCard);
     ['pointerenter', 'focus', 'touchstart'].forEach(function (ev) {
@@ -2527,6 +2859,7 @@
     head.appendChild(restartBtn);
     head.appendChild(closeBtn);
     panel.appendChild(head);
+    panel.appendChild(buildConsultBar());
 
     panelStageSlot = el('div', 'rc-stage-slot');
     panel.appendChild(panelStageSlot);
@@ -2665,7 +2998,7 @@
       alreadyShown = sessionStorage.getItem(SESSION_SHOWN_KEY) === '1';
     } catch (e) {}
 
-    if (!isExcludedPath() && !alreadyDismissed && !alreadyShown) {
+    if (!isExcludedPath() && !/^\/contact(\.html|\/|$)/.test((location.pathname || '').toLowerCase()) && !alreadyDismissed && !alreadyShown) {
       greetTimer = setTimeout(showGreetingCard, 3000);
     }
 
@@ -2693,8 +3026,9 @@
 
     /* Preload greeting audio when the browser is idle */
     if (!isExcludedPath()) {
-      if (window.requestIdleCallback) window.requestIdleCallback(preloadGreeting, { timeout: 4000 });
-      else setTimeout(preloadGreeting, 2500);
+      if (window.requestIdleCallback) window.requestIdleCallback(preloadGreeting, { timeout: 1200 });
+      else setTimeout(preloadGreeting, 800);
+      setTimeout(preloadGreeting, 1500);
     }
     setupExitIntent();
 

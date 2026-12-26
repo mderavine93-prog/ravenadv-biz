@@ -176,6 +176,15 @@ var FORM_ENDPOINT = "";
     document.getElementById(id).classList.toggle('invalid', bad);
     return !bad;
   }
+    /* Receptionist handoff prefill */
+  try {
+    var qp = new URLSearchParams(location.search);
+    [['name','cf-name'],['business','cf-business'],['phone','cf-phone'],['email','cf-email'],['need','cf-need'],['message','cf-message']].forEach(function (pair) {
+      var v = qp.get(pair[0]);
+      var el = document.getElementById(pair[1]);
+      if (v && el && !el.value) el.value = v;
+    });
+  } catch (e) {}
   form.addEventListener('submit', function (e) {
     e.preventDefault();
     if (document.getElementById('cf-company-site').value) return; /* honeypot */

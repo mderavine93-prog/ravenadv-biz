@@ -1,50 +1,45 @@
-/* Raven Advance chat widget (assets/raven-chat.js)
-   Self-contained, no dependencies. Everything runs client-side:
-   nothing is stored on or sent to any server by this widget.
-   The visitor can hand their details over with the mailto button
-   at the end, which opens their own email app pre-addressed to
-   Raven Advance. */
+/* Raven Advance Talking Receptionist Widget (assets/raven-chat.js)
+   Vanilla JS, zero dependencies.
+   - Slides up after ~3s once per session (skipped on legal/terms/privacy pages)
+   - Never autoplays audio before a user gesture
+   - Web Speech API voice input + speechSynthesis replies with typed fallback
+   - Guided commercial financing intake + fixed compliant FAQ + stop/opt-out
+   - Submits via existing https://app.omniphone.app/funding/contact-lead with Turnstile,
+     or hands off pre-filled to /contact if Turnstile is unavailable. */
 (function () {
   'use strict';
+  if (window.__ravenReceptionistLoaded) return;
+  window.__ravenReceptionistLoaded = true;
 
+  var LEAD_ENDPOINT = 'https://app.omniphone.app/funding/contact-lead';
+  var TURNSTILE_SITEKEY = '0x4AAAAAAHCiGUukl1nM3Vae';
+  var APPLY_URL = 'https://app.omniphone.app/apply-now';
+  var CHECKLIST_URL = 'https://ravenadv.biz/assets/ravenadv-funding-readiness-checklist.pdf';
   var PHONE_DISPLAY = '(202) 517-8731';
   var PHONE_TEL = 'tel:+12025178731';
-  var APP_URL = 'https://app.omniphone.app/funding';
-  var CHAT_INBOX = 'sales@ravenadv.org';
-  var SESSION_KEY = 'rcChatOpened';
+  var EMAIL = 'sales@ravenadv.org';
+  var SESSION_DISMISSED_KEY = 'rcReceptionistDismissed';
+  var SESSION_SHOWN_KEY = 'rcReceptionistShown';
 
-  var BIRD =
+  var GREETING = "Hi, I'm Raven Advance's virtual assistant — I'm an AI, not a person. How much funding are you looking for today?";
+
+  var BIRD_SVG =
     '<svg viewBox="0 0 200 150" aria-hidden="true" focusable="false">' +
       '<g class="rc-p-tail">' +
         '<path class="rc-bird-tail" d="M57 81 L11 57 C7 55 4 58 5 62 L17 83 Z"/>' +
         '<path class="rc-bird-tail rc-bird-tail2" d="M57 85 L5 75 C2 75 0 78 1 81 L15 92 Z"/>' +
         '<path class="rc-bird-tail" d="M57 89 L3 91 C1 92 0 95 2 97 L17 98 Z"/>' +
-        '<path class="rc-bird-tail rc-bird-tail2" d="M57 93 L9 107 C7 109 8 112 11 112 L25 100 Z"/>' +
-        '<path class="rc-bird-tail" d="M57 96 L21 117 C19 120 22 123 25 121 L35 104 Z"/>' +
       '</g>' +
       '<g class="rc-p-core">' +
-        '<g class="rc-p-wingfar rc-wing-far"><path class="rc-bird-wing rc-bird-wingfar" d="M106 64 C94 38 72 20 42 12 C62 32 80 54 94 74 C99 79 105 72 106 64 Z"/></g>' +
-        '<g class="rc-p-body">' +
-          '<path class="rc-bird-body" d="M50 86 C56 66 86 55 116 57 C140 58 158 67 163 79 C168 91 161 103 145 109 C118 118 76 113 57 100 C50 95 48 91 50 86 Z"/>' +
-          '<path class="rc-bird-belly" d="M62 99 C84 110 118 113 140 106 C118 112 84 109 66 103 Z"/>' +
-        '</g>' +
-        '<g class="rc-p-wingnear rc-wing-near">' +
-          '<path class="rc-bird-wing" d="M98 68 C82 32 52 8 12 2 C40 26 64 52 80 80 C86 88 96 80 98 68 Z"/>' +
-          '<path class="rc-bird-featherline" d="M84 74 C66 50 44 28 22 12"/>' +
-          '<path class="rc-bird-featherline" d="M90 80 C74 58 54 38 34 24"/>' +
-          '<path class="rc-bird-goldedge" d="M98 68 C82 32 52 8 12 2"/>' +
-        '</g>' +
-        '<g class="rc-p-head">' +
-          '<path class="rc-bird-hackle" d="M147 72 L143 85 L149 82 L148 91 L154 84 L157 93 L161 83 L167 87 L165 74 C159 69 151 68 147 72 Z"/>' +
-          '<path class="rc-bird-head" d="M146 47 C149 39 155 34 162 33 C157 39 156 43 157 48 Z"/>' +
-          '<circle class="rc-bird-head" cx="157" cy="58" r="15.5"/>' +
-          '<path class="rc-bird-beak" d="M169 50 C180 52 190 58 197 66 C189 69 178 68 170 63 C167 59 166 54 169 50 Z"/>' +
-          '<g class="rc-p-eye"><circle class="rc-bird-eye" cx="161" cy="55" r="2.7"/><circle class="rc-bird-eyeshine" cx="162" cy="54" r="0.9"/></g>' +
-        '</g>' +
-      '</g>' +
-      '<g class="rc-p-legs">' +
-        '<path class="rc-bird-leg" d="M112 104 L110 119 M110 119 L104 125 M110 119 L111 127 M110 119 L117 124"/>' +
-        '<path class="rc-bird-leg" d="M128 102 L129 117 M129 117 L123 123 M129 117 L130 125 M129 117 L136 122"/>' +
+        '<path class="rc-bird-wing rc-bird-wingfar" d="M106 64 C94 38 72 20 42 12 C62 32 80 54 94 74 C99 79 105 72 106 64 Z"/>' +
+        '<path class="rc-bird-body" d="M50 86 C56 66 86 55 116 57 C140 58 158 67 163 79 C168 91 161 103 145 109 C118 118 76 113 57 100 C50 95 48 91 50 86 Z"/>' +
+        '<path class="rc-bird-belly" d="M62 99 C84 110 118 113 140 106 C118 112 84 109 66 103 Z"/>' +
+        '<path class="rc-bird-wing" d="M98 68 C82 32 52 8 12 2 C40 26 64 52 80 80 C86 88 96 80 98 68 Z"/>' +
+        '<path class="rc-bird-goldedge" d="M98 68 C82 32 52 8 12 2"/>' +
+        '<circle class="rc-bird-head" cx="157" cy="58" r="15.5"/>' +
+        '<path class="rc-bird-beak" d="M169 50 C180 52 190 58 197 66 C189 69 178 68 170 63 C167 59 166 54 169 50 Z"/>' +
+        '<circle class="rc-bird-eye" cx="161" cy="55" r="2.7"/>' +
+        '<circle class="rc-bird-eyeshine" cx="162" cy="54" r="0.9"/>' +
       '</g>' +
     '</svg>';
 
@@ -69,28 +64,97 @@
       '<line x1="16" y1="9" x2="22" y2="15"/><line x1="22" y1="9" x2="16" y2="15"/>' +
     '</svg>';
 
-  /* ---------------- State ---------------- */
-  var data = {};
-  var stepIndex = 0; /* index into STEPS of the question currently being asked */
-  var started = false;
-  var speakOn = false;
-  var contactAttempts = 0;
-
   var STEPS = [
-    { key: 'amount', prompt: null,
-      chips: ['Under $50k', '$50k-$150k', '$150k-$500k', '$500k+', 'Not sure yet'] },
-    { key: 'biz', prompt: 'Love it. What type of business do you run?',
-      chips: ['Restaurant or food', 'Retail or e-commerce', 'Construction or trades', 'Trucking or logistics', 'Health or wellness', 'Professional services', 'Other'] },
-    { key: 'time', prompt: 'How long has your business been operating?',
-      chips: ['Under 6 months', '6 to 12 months', '1 to 3 years', 'Over 3 years'] },
-    { key: 'rev', prompt: 'Roughly how much does the business bring in each month? A ballpark is fine.',
-      chips: ['Under $10k', '$10k to $50k', '$50k to $100k', '$100k+', 'Prefer not to say'] },
-    { key: 'name', prompt: 'Almost done. What is your name?', chips: null },
-    { key: 'contact', prompt: 'Thanks, {name}. What is the best phone number or email for an advisor to reach you?', chips: null }
+    {
+      key: 'amount',
+      prompt: GREETING,
+      chips: ['Under $25k', '$25k–$50k', '$50k–$150k', '$150k–$500k', '$500k+', 'Not sure yet']
+    },
+    {
+      key: 'biz',
+      prompt: 'Got it. What type of business do you run?',
+      chips: ['Restaurant / food', 'Construction / trades', 'Trucking / logistics', 'Retail / e-commerce', 'Medical / wellness', 'Professional services', 'Other']
+    },
+    {
+      key: 'time',
+      prompt: 'How long has your business been operating?',
+      chips: ['Under 6 months', '6–12 months', '1–2 years', '2–5 years', '5+ years']
+    },
+    {
+      key: 'rev',
+      prompt: 'What is your average monthly revenue? A ballpark is fine.',
+      chips: ['Under $10k', '$10k–$25k', '$25k–$50k', '$50k–$100k', '$100k+']
+    },
+    {
+      key: 'use',
+      prompt: 'What will you use the funding for?',
+      chips: ['Working capital', 'Equipment', 'Payroll / inventory', 'Expansion', 'Commercial real estate', 'Other']
+    },
+    {
+      key: 'name',
+      prompt: "Great — what's your full name?",
+      chips: null
+    },
+    {
+      key: 'phone',
+      prompt: "Thanks, {firstName}. What's the best phone number to reach you?",
+      chips: null
+    },
+    {
+      key: 'email',
+      prompt: "And what's your best email address?",
+      chips: null
+    },
+    {
+      key: 'consent',
+      prompt: 'OK to have a Raven Advance funding specialist contact you by phone, text or email about your request?',
+      chips: null
+    }
   ];
 
-  /* ---------------- DOM ---------------- */
-  var launcher, panel, msgs, chips, input, micBtn, speakerBtn;
+  var STOP_RE = /^(stop|unsubscribe|opt[\s-]*out|cancel|never\s*mind|no\s*thanks?|not\s+interested|don'?t\s+contact(\s+me)?|do\s+not\s+contact(\s+me)?|leave\s+me\s+alone)\b|\b(don'?t\s+contact\s+me|do\s+not\s+contact\s+me|not\s+interested|leave\s+me\s+alone)\b/i;
+
+  /* ---------------- State ---------------- */
+  var data = {};
+  var stepIndex = 0;
+  var started = false;
+  var ended = false;
+  var speakOn = false;
+  var voiceMode = false;
+  var recognition = null;
+  var listening = false;
+  var tsWidgetId = null;
+  var tsToken = '';
+  var tsFailed = false;
+  var greetTimer = null;
+
+  var launcher, greetCard, panel, msgs, chips, input, micBtn, speakerBtn, listenBar, listenText;
+
+  function gaEvent(name, params) {
+    try {
+      if (typeof window.gtag === 'function') {
+        var payload = Object.assign({ page_path: location.pathname }, params || {});
+        window.gtag('event', name, payload);
+      }
+    } catch (e) {}
+  }
+
+  function isExcludedPath() {
+    var p = (location.pathname || '/').toLowerCase();
+    return /^\/(terms|privacy|legal|sms-terms|404)(\.html|\/|$)/.test(p);
+  }
+
+  function getSR() {
+    return window.SpeechRecognition || window.webkitSpeechRecognition || null;
+  }
+
+  function esc(s) {
+    return String(s || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
 
   function el(tag, cls, html) {
     var n = document.createElement(tag);
@@ -99,49 +163,758 @@
     return n;
   }
 
+  function scrollDown() {
+    if (msgs) msgs.scrollTop = msgs.scrollHeight;
+  }
+
+  /* ---------------- Speech Synthesis (never before gesture) ---------------- */
+  function stopSpeaking() {
+    try {
+      if (window.speechSynthesis) window.speechSynthesis.cancel();
+    } catch (e) {}
+  }
+
+  function speak(text, onDone) {
+    if (!speakOn || !window.speechSynthesis || !text) {
+      if (onDone) onDone();
+      return;
+    }
+    try {
+      window.speechSynthesis.cancel();
+      var u = new SpeechSynthesisUtterance(text);
+      u.lang = 'en-US';
+      u.rate = 1.02;
+      var doneCalled = false;
+      function finish() {
+        if (doneCalled) return;
+        doneCalled = true;
+        if (onDone) onDone();
+      }
+      u.onend = finish;
+      u.onerror = finish;
+      window.speechSynthesis.speak(u);
+    } catch (e) {
+      if (onDone) onDone();
+    }
+  }
+
+  function setSpeaker(on) {
+    speakOn = !!on;
+    if (!speakOn) stopSpeaking();
+    if (speakerBtn) {
+      speakerBtn.setAttribute('aria-pressed', speakOn ? 'true' : 'false');
+      speakerBtn.innerHTML = speakOn ? SPEAKER_ON_SVG : SPEAKER_OFF_SVG;
+      speakerBtn.title = speakOn ? 'Mute spoken replies' : 'Turn on spoken replies';
+    }
+  }
+
+  /* ---------------- Speech Recognition ---------------- */
+  function stopListening() {
+    listening = false;
+    if (recognition) {
+      try { recognition.stop(); } catch (e) {}
+      recognition = null;
+    }
+    if (micBtn) {
+      micBtn.classList.remove('rc-listening');
+      micBtn.setAttribute('aria-pressed', 'false');
+      micBtn.title = 'Turn microphone on';
+    }
+    if (listenBar) listenBar.classList.remove('rc-active');
+  }
+
+  function addNotice(text) {
+    var row = el('div', 'rc-row rc-bot');
+    row.appendChild(el('div', 'rc-notice', esc(text)));
+    msgs.appendChild(row);
+    scrollDown();
+  }
+
+  function startListening() {
+    if (listening) {
+      stopListening();
+      return;
+    }
+    var SR = getSR();
+    if (!SR) {
+      addNotice("Microphone voice input isn't supported in this browser — you can type or tap an option below.");
+      if (input) input.focus();
+      return;
+    }
+    stopSpeaking();
+    try {
+      recognition = new SR();
+    } catch (e) {
+      addNotice("Microphone couldn't start here — you can type or tap an option below.");
+      if (input) input.focus();
+      return;
+    }
+    recognition.lang = 'en-US';
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 1;
+    listening = true;
+    if (micBtn) {
+      micBtn.classList.add('rc-listening');
+      micBtn.setAttribute('aria-pressed', 'true');
+      micBtn.title = 'Turn microphone off';
+    }
+    if (listenBar) {
+      listenText.textContent = 'Listening… speak your answer';
+      listenBar.classList.add('rc-active');
+    }
+
+    recognition.onresult = function (ev) {
+      var transcript = '';
+      for (var i = 0; i < ev.results.length; i++) {
+        if (ev.results[i].isFinal) transcript += ev.results[i][0].transcript;
+      }
+      transcript = transcript.trim();
+      stopListening();
+      if (transcript) {
+        handleUserInput(transcript);
+      }
+    };
+    recognition.onerror = function (ev) {
+      var err = ev && ev.error;
+      stopListening();
+      if (err === 'not-allowed' || err === 'service-not-allowed' || err === 'audio-capture') {
+        voiceMode = false;
+        addNotice("Microphone permission wasn't granted — no problem, you can type or tap an option below.");
+        if (input) input.focus();
+      } else if (err === 'no-speech') {
+        addNotice("I didn't catch that. Tap the mic to try again, or type below.");
+      }
+    };
+    recognition.onend = function () {
+      if (listening) stopListening();
+    };
+    try {
+      recognition.start();
+    } catch (e) {
+      stopListening();
+      addNotice("Microphone isn't available right now — you can type or tap an option below.");
+    }
+  }
+
+  /* ---------------- Fixed Compliant FAQ ---------------- */
+  function matchFaq(text) {
+    var t = text.toLowerCase();
+    var looksLikeQuestion = /\?/.test(t) || /^(what|who|how|when|where|are you|do you|can you|is raven|tell me)\b/.test(t);
+    if (!looksLikeQuestion && !/\b(hours|email|phone|call|broker|lender|rate|apr|interest|guarantee|approved|approval|products|services|offer)\b/.test(t)) {
+      return null;
+    }
+    if (/\b(rate|rates|apr|interest|factor|percent|%|guarantee|guaranteed|odds|chance|approve|approved|approval)\b/.test(t)) {
+      return "Terms and eligibility depend on your business profile and underwriting with our funding partners, so I can't quote rates or estimate approval. A Raven Advance funding specialist can walk through options with you once we have a few details.";
+    }
+    if (/\b(who are you|what is raven|broker|direct lender|lender|about raven|boca raton)\b/.test(t)) {
+      return "Raven Advance is a commercial financing broker based in Boca Raton, FL serving businesses nationwide. We work with a network of third-party funding partners — we are not a direct lender — to help business owners compare options.";
+    }
+    if (/\b(product|products|service|services|offer|options|types of funding|what do you do)\b/.test(t)) {
+      return "We help businesses compare working capital, operating capital, equipment financing, commercial real estate and land financing, business credit funding options, and advisor reviews.";
+    }
+    if (/\b(hour|hours|open|when are you|schedule|available)\b/.test(t)) {
+      return "Our team is available Monday through Friday, 9 AM to 6 PM Eastern Time.";
+    }
+    if (/\b(contact|email|phone|number|call|reach)\b/.test(t)) {
+      return "You can email us at " + EMAIL + " or call " + PHONE_DISPLAY + " (Mon–Fri, 9 AM–6 PM ET).";
+    }
+    if (looksLikeQuestion) {
+      return "A Raven Advance funding specialist will be glad to answer that directly. Let's finish a couple quick details so they can follow up.";
+    }
+    return null;
+  }
+
+  /* ---------------- UI Helpers ---------------- */
+  function addBotMessage(text, autoListenAfter) {
+    var row = el('div', 'rc-row rc-bot');
+    row.appendChild(el('div', 'rc-mini', BIRD_SVG));
+    row.appendChild(el('div', 'rc-bubble', esc(text)));
+    msgs.appendChild(row);
+    scrollDown();
+    speak(text, function () {
+      if (autoListenAfter && voiceMode && !ended && stepIndex < STEPS.length - 1) {
+        startListening();
+      }
+    });
+  }
+
+  function addUserMessage(text) {
+    var row = el('div', 'rc-row rc-user');
+    row.appendChild(el('div', 'rc-bubble', esc(text)));
+    msgs.appendChild(row);
+    scrollDown();
+  }
+
+  function renderChips(list) {
+    chips.innerHTML = '';
+    if (!list || !list.length || ended) return;
+    list.forEach(function (label) {
+      var b = el('button', 'rc-chip', esc(label));
+      b.type = 'button';
+      b.addEventListener('click', function () {
+        handleUserInput(label);
+      });
+      chips.appendChild(b);
+    });
+  }
+
+  function currentPrompt() {
+    var st = STEPS[stepIndex];
+    if (!st) return '';
+    var firstName = (data.name || '').trim().split(/\s+/)[0] || 'there';
+    return st.prompt.replace('{firstName}', firstName);
+  }
+
+  function mapMonthlyRevenue(raw) {
+    var s = String(raw || '').toLowerCase();
+    if (/under.*10|less.*10|\b[0-9]k\b/.test(s)) return 'under_10k';
+    if (/10k.*25|15k|20k/.test(s)) return '10k_25k';
+    if (/25k.*50|30k|40k/.test(s)) return '25k_50k';
+    if (/50k.*100|60k|75k|80k/.test(s)) return '50k_100k';
+    if (/100k|200k|500k|million/.test(s)) return '100k_plus';
+    return '10k_25k';
+  }
+
+  function mapTimeInBusiness(raw) {
+    var s = String(raw || '').toLowerCase();
+    if (/under.*6|less.*6|new|startup|start-up/.test(s)) return 'under_6_months';
+    if (/6.*12|6 to 12|half/.test(s)) return '6_12_months';
+    if (/1.*2|1 to 2|one/.test(s)) return '1_2_years';
+    if (/2.*5|2 to 5|3|4/.test(s)) return '2_5_years';
+    if (/5\+|over 5|more than 5|6|7|8|9|10/.test(s)) return '5_plus_years';
+    return '1_2_years';
+  }
+
+  function mapNeed(raw) {
+    var s = String(raw || '').toLowerCase();
+    if (/equip/.test(s)) return 'Equipment financing';
+    if (/real estate|property|cre/.test(s)) return 'Commercial real estate';
+    if (/land/.test(s)) return 'Land';
+    if (/credit/.test(s)) return 'Credit Burst (0% credit funding)';
+    return 'Working capital';
+  }
+
+  function buildMessageSummary() {
+    return [
+      'Funding amount: ' + (data.amount || 'Not provided'),
+      'Business type: ' + (data.biz || 'Not provided'),
+      'Time in business: ' + (data.time || 'Not provided'),
+      'Avg monthly revenue: ' + (data.rev || 'Not provided'),
+      'Use of funds: ' + (data.use || 'Not provided')
+    ].join(' | ');
+  }
+
+  function buildContactHandoffUrl() {
+    var qs = new URLSearchParams({
+      name: data.name || '',
+      business: data.biz || '',
+      phone: data.phone || '',
+      email: data.email || '',
+      need: mapNeed(data.use),
+      message: buildMessageSummary()
+    });
+    return '/contact?' + qs.toString();
+  }
+
+  function buildMailtoHref() {
+    var subj = 'Funding Inquiry from ' + (data.name || 'Website Visitor');
+    var body = 'Name: ' + (data.name || '') + '\n' +
+      'Phone: ' + (data.phone || '') + '\n' +
+      'Email: ' + (data.email || '') + '\n' +
+      buildMessageSummary().replace(/ \| /g, '\n');
+    return 'mailto:' + EMAIL + '?subject=' + encodeURIComponent(subj) + '&body=' + encodeURIComponent(body);
+  }
+
+  /* ---------------- Turnstile loader (for consent step) ---------------- */
+  function loadTurnstile(container, onStatus) {
+    tsToken = '';
+    tsFailed = false;
+    function renderWidget() {
+      try {
+        if (!window.turnstile || !container) {
+          tsFailed = true;
+          if (onStatus) onStatus('failed');
+          return;
+        }
+        container.innerHTML = '';
+        tsWidgetId = window.turnstile.render(container, {
+          sitekey: TURNSTILE_SITEKEY,
+          action: 'contact-lead',
+          theme: 'light',
+          size: 'compact',
+          callback: function (token) {
+            tsToken = token || '';
+            if (onStatus) onStatus('ready');
+          },
+          'expired-callback': function () {
+            tsToken = '';
+          },
+          'error-callback': function () {
+            tsFailed = true;
+            if (onStatus) onStatus('failed');
+          }
+        });
+      } catch (e) {
+        tsFailed = true;
+        if (onStatus) onStatus('failed');
+      }
+    }
+    if (window.turnstile && typeof window.turnstile.render === 'function') {
+      renderWidget();
+      return;
+    }
+    var existing = document.querySelector('script[src*="challenges.cloudflare.com/turnstile"]');
+    if (!existing) {
+      var sc = document.createElement('script');
+      sc.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+      sc.async = true;
+      sc.defer = true;
+      sc.onload = renderWidget;
+      sc.onerror = function () {
+        tsFailed = true;
+        if (onStatus) onStatus('failed');
+      };
+      document.head.appendChild(sc);
+    } else {
+      var tries = 0;
+      var poll = setInterval(function () {
+        tries++;
+        if (window.turnstile && typeof window.turnstile.render === 'function') {
+          clearInterval(poll);
+          renderWidget();
+        } else if (tries > 25) {
+          clearInterval(poll);
+          tsFailed = true;
+          if (onStatus) onStatus('failed');
+        }
+      }, 200);
+    }
+  }
+
+  /* ---------------- Consent & Submission ---------------- */
+  var consentCheckbox = null;
+  var consentSubmitBtn = null;
+  var consentErr = null;
+
+  function renderConsentStep() {
+    renderChips(null);
+    addBotMessage(STEPS[stepIndex].prompt, false);
+
+    var row = el('div', 'rc-row rc-bot');
+    row.appendChild(el('div', 'rc-mini', BIRD_SVG));
+
+    var card = el('div', 'rc-consent-card');
+    var sum = el('div', '',
+      '<b>Review:</b> ' + esc(data.amount) + ' &middot; ' + esc(data.biz) +
+      ' &middot; ' + esc(data.time) + ' &middot; ' + esc(data.rev) + '/mo<br>' +
+      '<b>Contact:</b> ' + esc(data.name) + ' &middot; ' + esc(data.phone) + ' &middot; ' + esc(data.email));
+    card.appendChild(sum);
+
+    var lbl = el('label', 'rc-consent-label');
+    consentCheckbox = document.createElement('input');
+    consentCheckbox.type = 'checkbox';
+    consentCheckbox.checked = false; /* NEVER pre-checked */
+    consentCheckbox.id = 'rc-consent-chk';
+    lbl.appendChild(consentCheckbox);
+    lbl.appendChild(document.createTextNode('Yes, it is OK for a Raven Advance funding specialist to contact me by phone, text, or email about my request.'));
+    card.appendChild(lbl);
+
+    var fine = el('p', 'rc-consent-fine',
+      'Raven Advance is a commercial financing broker, not a lender. Consent is not a condition of funding; all funding is subject to underwriting. See <a href="/privacy">Privacy Policy</a> &amp; <a href="/sms-terms">SMS Terms</a>.');
+    card.appendChild(fine);
+
+    var tsSlot = el('div', 'rc-ts-slot');
+    card.appendChild(tsSlot);
+
+    consentErr = el('div', 'rc-consent-err');
+    card.appendChild(consentErr);
+
+    var btns = el('div', 'rc-consent-btns');
+    consentSubmitBtn = el('button', 'rc-cta rc-cta-primary', 'Yes, submit my request');
+    consentSubmitBtn.type = 'button';
+    consentSubmitBtn.style.flex = '1 1 160px';
+    consentSubmitBtn.addEventListener('click', function () {
+      attemptSubmit();
+    });
+
+    var noBtn = el('button', 'rc-cta rc-cta-outline', 'No thanks');
+    noBtn.type = 'button';
+    noBtn.addEventListener('click', function () {
+      handleOptOut();
+    });
+
+    btns.appendChild(consentSubmitBtn);
+    btns.appendChild(noBtn);
+    card.appendChild(btns);
+
+    row.appendChild(card);
+    msgs.appendChild(row);
+    scrollDown();
+
+    loadTurnstile(tsSlot, function (st) {
+      if (st === 'ready' && consentErr) {
+        consentErr.classList.remove('rc-show');
+      }
+    });
+  }
+
+  function showSuccessActions(method) {
+    ended = true;
+    renderChips(null);
+    gaEvent('receptionist_lead_submitted', { method: method });
+    var firstName = (data.name || '').trim().split(/\s+/)[0] || 'there';
+    var msg = method === 'api'
+      ? "Thank you, " + firstName + "! Your request is in. A Raven Advance funding specialist will reach out during business hours (Mon–Fri, 9 AM–6 PM ET). Meanwhile, here's our free funding readiness checklist and application link."
+      : "Thanks, " + firstName + "! Please tap below to finish sending your pre-filled request on our contact page, or use our free checklist and application link.";
+    addBotMessage(msg, false);
+
+    var row = el('div', 'rc-row rc-bot');
+    row.appendChild(el('div', 'rc-mini', BIRD_SVG));
+    var actions = el('div', 'rc-actions');
+
+    if (method === 'handoff') {
+      var handoff = el('a', 'rc-cta rc-cta-primary', 'Complete pre-filled contact form');
+      handoff.href = buildContactHandoffUrl();
+      actions.appendChild(handoff);
+    }
+
+    var apply = el('a', 'rc-cta ' + (method === 'api' ? 'rc-cta-primary' : 'rc-cta-secondary'), 'Start the online application');
+    apply.href = APPLY_URL;
+    apply.target = '_blank';
+    apply.rel = 'noopener';
+    actions.appendChild(apply);
+
+    var pdf = el('a', 'rc-cta rc-cta-secondary', 'Free Funding Readiness Checklist (PDF)');
+    pdf.href = CHECKLIST_URL;
+    pdf.target = '_blank';
+    pdf.rel = 'noopener';
+    actions.appendChild(pdf);
+
+    var call = el('a', 'rc-cta rc-cta-outline', 'Call ' + PHONE_DISPLAY);
+    call.href = PHONE_TEL;
+    actions.appendChild(call);
+
+    if (method === 'handoff') {
+      var mail = el('a', 'rc-cta rc-cta-outline', 'Email ' + EMAIL);
+      mail.href = buildMailtoHref();
+      actions.appendChild(mail);
+    }
+
+    row.appendChild(actions);
+    msgs.appendChild(row);
+    scrollDown();
+  }
+
+  function attemptSubmit() {
+    if (ended) return;
+    if (!consentCheckbox || !consentCheckbox.checked) {
+      if (consentErr) {
+        consentErr.textContent = 'Please check the consent box above before submitting.';
+        consentErr.classList.add('rc-show');
+      }
+      return;
+    }
+    if (consentErr) consentErr.classList.remove('rc-show');
+
+    /* Check Turnstile token; if Turnstile failed or unavailable, hand off pre-filled to /contact */
+    var tokenInput = panel.querySelector('input[name="cf-turnstile-response"]');
+    var token = tsToken || (tokenInput && tokenInput.value) || '';
+    if (!token) {
+      if (tsFailed) {
+        showSuccessActions('handoff');
+        return;
+      }
+      if (consentErr) {
+        consentErr.innerHTML = 'Please complete the quick security check above, or <a href="' + esc(buildContactHandoffUrl()) + '">continue on our contact form</a>.';
+        consentErr.classList.add('rc-show');
+      }
+      return;
+    }
+
+    if (consentSubmitBtn) {
+      consentSubmitBtn.disabled = true;
+      consentSubmitBtn.textContent = 'Sending…';
+    }
+
+    var payload = {
+      name: data.name || '',
+      business: data.biz || '',
+      phone: data.phone || '',
+      email: data.email || '',
+      need: mapNeed(data.use),
+      message: buildMessageSummary(),
+      monthlyRevenue: mapMonthlyRevenue(data.rev),
+      timeInBusiness: mapTimeInBusiness(data.time),
+      consent: true,
+      sms_opt_in: true,
+      sms_consent_version: 'ravenadv-receptionist-2026-12-26',
+      page_path: location.pathname,
+      source: 'ravenadv.biz talking receptionist',
+      turnstile_token: token
+    };
+
+    fetch(LEAD_ENDPOINT, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    }).then(function (res) {
+      if (!res.ok) throw new Error('status ' + res.status);
+      showSuccessActions('api');
+    }).catch(function () {
+      if (consentSubmitBtn) {
+        consentSubmitBtn.disabled = false;
+        consentSubmitBtn.textContent = 'Yes, submit my request';
+      }
+      showSuccessActions('handoff');
+    });
+  }
+
+  function handleOptOut() {
+    stopListening();
+    ended = true;
+    data = {};
+    renderChips(null);
+    addBotMessage("No problem at all — I won't submit anything or have anyone contact you. Have a great day!", false);
+    try { sessionStorage.setItem(SESSION_DISMISSED_KEY, '1'); } catch (e) {}
+    setTimeout(function () {
+      if (ended) closePanel();
+    }, 2400);
+  }
+
+  /* ---------------- Guided Flow Engine ---------------- */
+  function handleUserInput(raw) {
+    var text = String(raw || '').trim();
+    if (!text) return;
+    if (input) input.value = '';
+    addUserMessage(text);
+
+    if (STOP_RE.test(text)) {
+      handleOptOut();
+      return;
+    }
+
+    if (ended) {
+      var faqAfter = matchFaq(text);
+      if (faqAfter) {
+        addBotMessage(faqAfter, false);
+      } else {
+        addBotMessage("You can reach a funding specialist at " + EMAIL + " or " + PHONE_DISPLAY + ", or tap the restart button above to start fresh.", false);
+      }
+      return;
+    }
+
+    /* Consent step voice/typed handling */
+    if (STEPS[stepIndex] && STEPS[stepIndex].key === 'consent') {
+      if (/^(yes|yeah|yep|sure|ok|okay|i agree|submit)\b/i.test(text)) {
+        if (consentCheckbox) consentCheckbox.checked = true;
+        attemptSubmit();
+      } else if (/^(no|nope|nah|decline|don'?t)\b/i.test(text)) {
+        handleOptOut();
+      } else {
+        addBotMessage('Please check the consent box above and tap "Yes, submit my request", or say "No thanks" to stop.', false);
+      }
+      return;
+    }
+
+    /* Check FAQ before consuming as step answer */
+    var faq = matchFaq(text);
+    if (faq) {
+      addBotMessage(faq + ' ' + currentPrompt(), true);
+      renderChips(STEPS[stepIndex].chips);
+      return;
+    }
+
+    var st = STEPS[stepIndex];
+    if (st.key === 'phone') {
+      var digits = text.replace(/\D/g, '');
+      if (digits.length < 7) {
+        addBotMessage("Could you share a phone number with at least 7 digits so a specialist can reach you?", true);
+        return;
+      }
+    }
+    if (st.key === 'email') {
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text)) {
+        addBotMessage("That doesn't look like an email address — could you enter your email (like name@company.com)?", true);
+        return;
+      }
+    }
+
+    data[st.key] = text;
+    stepIndex++;
+
+    if (stepIndex >= STEPS.length - 1) {
+      renderConsentStep();
+      return;
+    }
+
+    var nextPrompt = currentPrompt();
+    renderChips(STEPS[stepIndex].chips);
+    addBotMessage(nextPrompt, true);
+  }
+
+  /* ---------------- Open / Close / Greeting ---------------- */
+  function hideGreeting(markDismissed) {
+    if (greetTimer) { clearTimeout(greetTimer); greetTimer = null; }
+    if (greetCard) greetCard.classList.remove('rc-open');
+    if (markDismissed) {
+      try { sessionStorage.setItem(SESSION_DISMISSED_KEY, '1'); } catch (e) {}
+    }
+    if (launcher && (!panel || !panel.classList.contains('rc-open'))) {
+      launcher.classList.remove('rc-hidden');
+    }
+  }
+
+  function openPanel(mode) {
+    /* mode: 'talk' | 'type' | 'launcher' */
+    hideGreeting(true);
+    if (launcher) launcher.classList.add('rc-hidden');
+    panel.classList.add('rc-open');
+    gaEvent('receptionist_open', { trigger: mode || 'launcher' });
+
+    if (mode === 'talk') {
+      voiceMode = true;
+      setSpeaker(true);
+      gaEvent('receptionist_start_voice', {});
+    }
+
+    if (!started) {
+      started = true;
+      stepIndex = 0;
+      ended = false;
+      data = {};
+      msgs.innerHTML = '';
+      renderChips(STEPS[0].chips);
+      addBotMessage(GREETING, mode === 'talk');
+    } else if (mode === 'talk') {
+      startListening();
+    }
+
+    if (mode !== 'talk' && input) {
+      setTimeout(function () { input.focus(); }, 60);
+    }
+  }
+
+  function closePanel() {
+    stopListening();
+    stopSpeaking();
+    panel.classList.remove('rc-open');
+    try { sessionStorage.setItem(SESSION_DISMISSED_KEY, '1'); } catch (e) {}
+    if (launcher) launcher.classList.remove('rc-hidden');
+  }
+
+  function restart() {
+    stopListening();
+    stopSpeaking();
+    started = false;
+    ended = false;
+    stepIndex = 0;
+    data = {};
+    tsToken = '';
+    tsFailed = false;
+    msgs.innerHTML = '';
+    chips.innerHTML = '';
+    started = true;
+    renderChips(STEPS[0].chips);
+    addBotMessage(GREETING, false);
+    if (input) input.focus();
+  }
+
   function build() {
-    launcher = el('button', 'rc-launcher rc-hidden');
+    /* Small launcher button */
+    launcher = el('button', 'rc-launcher');
     launcher.type = 'button';
-    launcher.setAttribute('aria-label', 'Chat with Raven, our virtual assistant');
-    launcher.innerHTML = '<span class="rc-dot" aria-hidden="true"></span>';
-    launcher.addEventListener('click', function () { openPanel(); });
+    launcher.setAttribute('aria-label', 'Open Raven Advance virtual assistant');
+    launcher.innerHTML =
+      '<span class="rc-launcher-icon">' + BIRD_SVG + '</span>' +
+      '<span>Talk to Raven</span>' +
+      '<span class="rc-launcher-dot" aria-hidden="true"></span>';
+    launcher.addEventListener('click', function () { openPanel('launcher'); });
     document.body.appendChild(launcher);
 
+    /* Slide-up greeting card */
+    greetCard = el('aside', 'rc-greet');
+    greetCard.setAttribute('role', 'dialog');
+    greetCard.setAttribute('aria-label', 'Raven Advance virtual assistant greeting');
+
+    var gHead = el('div', 'rc-greet-head');
+    gHead.appendChild(el('div', 'rc-avatar', BIRD_SVG));
+    gHead.appendChild(el('div', 'rc-greet-title',
+      '<div class="rc-greet-name">Raven &middot; AI Receptionist</div>' +
+      '<div class="rc-greet-sub">Raven Advance &middot; Online now</div>'));
+    var gClose = el('button', 'rc-head-btn', '&times;');
+    gClose.type = 'button';
+    gClose.setAttribute('aria-label', 'Dismiss greeting');
+    gClose.addEventListener('click', function () { hideGreeting(true); });
+    gHead.appendChild(gClose);
+    greetCard.appendChild(gHead);
+
+    var gBody = el('div', 'rc-greet-body');
+    gBody.appendChild(el('p', 'rc-greet-msg', esc(GREETING)));
+    var gActs = el('div', 'rc-greet-actions');
+
+    var talkBtn = el('button', 'rc-greet-btn rc-greet-talk', MIC_SVG + '<span>Talk to me</span>');
+    talkBtn.type = 'button';
+    talkBtn.addEventListener('click', function () { openPanel('talk'); });
+
+    var typeBtn = el('button', 'rc-greet-btn rc-greet-type', '<span>Type instead</span>');
+    typeBtn.type = 'button';
+    typeBtn.addEventListener('click', function () { openPanel('type'); });
+
+    gActs.appendChild(talkBtn);
+    gActs.appendChild(typeBtn);
+    gBody.appendChild(gActs);
+    greetCard.appendChild(gBody);
+    document.body.appendChild(greetCard);
+
+    /* Main dialog panel */
     panel = el('section', 'rc-panel');
     panel.setAttribute('role', 'dialog');
-    panel.setAttribute('aria-label', 'Chat with Raven from Raven Advance');
+    panel.setAttribute('aria-label', 'Raven Advance AI Receptionist');
 
     var head = el('div', 'rc-head');
-    var avatar = el('div', 'rc-avatar', BIRD);
-    var headText = el('div', 'rc-head-text',
+    head.appendChild(el('div', 'rc-avatar', BIRD_SVG));
+    head.appendChild(el('div', 'rc-head-text',
       '<div class="rc-head-name">Raven</div>' +
-      '<div class="rc-head-sub">Raven Advance &middot; here to help</div>');
+      '<div class="rc-head-sub">AI Virtual Assistant &middot; Raven Advance</div>'));
 
     speakerBtn = el('button', 'rc-head-btn');
     speakerBtn.type = 'button';
     speakerBtn.setAttribute('aria-label', 'Toggle spoken replies');
     speakerBtn.setAttribute('aria-pressed', 'false');
+    speakerBtn.title = 'Turn on spoken replies';
     speakerBtn.innerHTML = SPEAKER_OFF_SVG;
-    speakerBtn.addEventListener('click', toggleSpeaker);
+    speakerBtn.addEventListener('click', function () { setSpeaker(!speakOn); });
 
     var restartBtn = el('button', 'rc-head-btn', '&#8635;');
     restartBtn.type = 'button';
-    restartBtn.title = 'Restart chat';
-    restartBtn.setAttribute('aria-label', 'Restart chat');
+    restartBtn.title = 'Restart conversation';
+    restartBtn.setAttribute('aria-label', 'Restart conversation');
     restartBtn.addEventListener('click', restart);
 
     var closeBtn = el('button', 'rc-head-btn', '&times;');
     closeBtn.type = 'button';
-    closeBtn.title = 'Close chat';
-    closeBtn.setAttribute('aria-label', 'Close chat');
+    closeBtn.title = 'Close assistant';
+    closeBtn.setAttribute('aria-label', 'Close assistant');
     closeBtn.addEventListener('click', closePanel);
 
-    head.appendChild(avatar);
-    head.appendChild(headText);
     head.appendChild(speakerBtn);
     head.appendChild(restartBtn);
     head.appendChild(closeBtn);
     panel.appendChild(head);
+
+    listenBar = el('div', 'rc-listenbar');
+    listenBar.setAttribute('role', 'status');
+    listenBar.setAttribute('aria-live', 'polite');
+    var lLeft = el('span', 'rc-listen-left');
+    lLeft.appendChild(el('span', 'rc-pulse-dot'));
+    listenText = el('span', '', 'Listening… speak your answer');
+    lLeft.appendChild(listenText);
+    var lStop = el('button', 'rc-listen-stop', 'Mic off');
+    lStop.type = 'button';
+    lStop.addEventListener('click', stopListening);
+    listenBar.appendChild(lLeft);
+    listenBar.appendChild(lStop);
+    panel.appendChild(listenBar);
 
     msgs = el('div', 'rc-msgs');
     msgs.setAttribute('aria-live', 'polite');
@@ -150,609 +923,71 @@
     chips = el('div', 'rc-chips');
     panel.appendChild(chips);
 
-    var row = el('div', 'rc-inputrow');
+    var inputRow = el('form', 'rc-inputrow');
+    inputRow.addEventListener('submit', function (e) {
+      e.preventDefault();
+      handleUserInput(input.value);
+    });
+
+    micBtn = el('button', 'rc-iconbtn');
+    micBtn.type = 'button';
+    micBtn.setAttribute('aria-label', 'Toggle microphone');
+    micBtn.setAttribute('aria-pressed', 'false');
+    micBtn.title = 'Turn microphone on';
+    micBtn.innerHTML = MIC_SVG;
+    micBtn.addEventListener('click', function () {
+      if (!listening) {
+        voiceMode = true;
+        if (!speakOn) setSpeaker(true);
+        gaEvent('receptionist_start_voice', {});
+      }
+      startListening();
+    });
+
     input = el('input', 'rc-input');
     input.type = 'text';
-    input.placeholder = 'Type your message...';
-    input.setAttribute('aria-label', 'Type your message');
-    input.setAttribute('autocomplete', 'off');
-    input.addEventListener('keydown', function (e) {
-      if (e.key === 'Enter') { e.preventDefault(); submitInput(); }
-    });
-    row.appendChild(input);
+    input.placeholder = 'Type or tap mic to speak…';
+    input.setAttribute('aria-label', 'Message Raven');
 
-    var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (SR) {
-      micBtn = el('button', 'rc-mic', MIC_SVG);
-      micBtn.type = 'button';
-      micBtn.title = 'Tap and talk';
-      micBtn.setAttribute('aria-label', 'Use your microphone to talk');
-      micBtn.addEventListener('click', function () { startListening(SR); });
-      row.appendChild(micBtn);
-    }
-
-    var sendBtn = el('button', 'rc-send', SEND_SVG);
-    sendBtn.type = 'button';
-    sendBtn.title = 'Send';
+    var sendBtn = el('button', 'rc-iconbtn rc-send');
+    sendBtn.type = 'submit';
     sendBtn.setAttribute('aria-label', 'Send message');
-    sendBtn.addEventListener('click', submitInput);
-    row.appendChild(sendBtn);
-    panel.appendChild(row);
+    sendBtn.innerHTML = SEND_SVG;
 
-    panel.appendChild(el('div', 'rc-foot', 'Raven is our virtual assistant.'));
+    inputRow.appendChild(micBtn);
+    inputRow.appendChild(input);
+    inputRow.appendChild(sendBtn);
+    panel.appendChild(inputRow);
     document.body.appendChild(panel);
-    buildPerch();
-  }
 
-  /* ---------------- Panel open/close ---------------- */
-  function openPanel() {
-    panel.classList.add('rc-open');
-    launcher.classList.add('rc-hidden');
-    movePerch('panel');
-    if (!started) { started = true; greet(); }
-    setTimeout(function () { try { input.focus({ preventScroll: true }); } catch (e) { input.focus(); } }, 320);
-  }
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') {
+        if (panel.classList.contains('rc-open')) closePanel();
+        else if (greetCard.classList.contains('rc-open')) hideGreeting(true);
+      }
+    });
 
-  function closePanel() {
-    panel.classList.remove('rc-open');
-    launcher.classList.remove('rc-hidden');
-    movePerch('button');
-    if (window.speechSynthesis) { try { window.speechSynthesis.cancel(); } catch (e) {} }
-  }
-
-  function restart() {
-    data = {};
-    stepIndex = 0;
-    contactAttempts = 0;
-    msgs.innerHTML = '';
-    clearChips();
-    started = true;
-    greet();
-  }
-
-  /* ---------------- Messaging ---------------- */
-  function scrollDown() { msgs.scrollTop = msgs.scrollHeight; }
-
-  function addUser(text) {
-    var row = el('div', 'rc-row rc-user');
-    row.appendChild(el('div', 'rc-bubble', escapeHtml(text)));
-    msgs.appendChild(row);
-    scrollDown();
-  }
-
-  function showTyping() {
-    var row = el('div', 'rc-row rc-bot rc-typing-row');
-    var mini = el('div', 'rc-mini', BIRD);
-    var bubble = el('div', 'rc-bubble rc-typing', '<span></span><span></span><span></span>');
-    row.appendChild(mini);
-    row.appendChild(bubble);
-    msgs.appendChild(row);
-    scrollDown();
-    return row;
-  }
-
-  function botSay(text, done) {
-    var typing = showTyping();
-    var delay = 600 + Math.random() * 300;
-    setTimeout(function () {
-      typing.remove();
-      var row = el('div', 'rc-row rc-bot');
-      row.appendChild(el('div', 'rc-mini', BIRD));
-      row.appendChild(el('div', 'rc-bubble', escapeHtml(text)));
-      msgs.appendChild(row);
-      scrollDown();
-      if (speakOn) speak(text);
-      if (done) done();
-    }, delay);
-  }
-
-  function speak(text) {
-    if (!window.speechSynthesis) return;
+    /* Auto-popup after ~3s once per session, skipped on legal/terms/privacy pages */
+    var alreadyDismissed = false;
+    var alreadyShown = false;
     try {
-      window.speechSynthesis.cancel();
-      var u = new SpeechSynthesisUtterance(text);
-      u.lang = 'en-US';
-      u.rate = 1.02;
-      window.speechSynthesis.speak(u);
+      alreadyDismissed = sessionStorage.getItem(SESSION_DISMISSED_KEY) === '1';
+      alreadyShown = sessionStorage.getItem(SESSION_SHOWN_KEY) === '1';
     } catch (e) {}
-  }
 
-  function toggleSpeaker() {
-    speakOn = !speakOn;
-    speakerBtn.setAttribute('aria-pressed', speakOn ? 'true' : 'false');
-    speakerBtn.innerHTML = speakOn ? SPEAKER_ON_SVG : SPEAKER_OFF_SVG;
-    if (!speakOn && window.speechSynthesis) { try { window.speechSynthesis.cancel(); } catch (e) {} }
-    if (speakOn) speak('Voice is on. How can I help you?');
-  }
-
-  function escapeHtml(s) {
-    return String(s).replace(/[&<>"']/g, function (c) {
-      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
-    });
-  }
-
-  /* ---------------- Chips ---------------- */
-  function clearChips() { chips.innerHTML = ''; }
-
-  function showChips(list) {
-    clearChips();
-    if (!list) return;
-    list.forEach(function (label) {
-      var b = el('button', 'rc-chip', escapeHtml(label));
-      b.type = 'button';
-      b.addEventListener('click', function () { handleUserText(label); });
-      chips.appendChild(b);
-    });
-  }
-
-  /* ---------------- Conversation flow ---------------- */
-  function greet() {
-    botSay("Hi there, I'm Raven. How can I help you today, and how much working capital are you looking for?", function () {
-      showChips(STEPS[0].chips);
-    });
-  }
-
-  function currentStep() { return STEPS[stepIndex]; }
-
-  function askStep() {
-    var step = currentStep();
-    var prompt = step.prompt;
-    if (prompt) {
-      if (data.name) prompt = prompt.replace('{name}', firstName(data.name));
-      botSay(prompt, function () { showChips(step.chips); });
-    } else {
-      showChips(step.chips);
+    if (!isExcludedPath() && !alreadyDismissed && !alreadyShown) {
+      greetTimer = setTimeout(function () {
+        if (panel.classList.contains('rc-open')) return;
+        try { sessionStorage.setItem(SESSION_SHOWN_KEY, '1'); } catch (e) {}
+        launcher.classList.add('rc-hidden');
+        greetCard.classList.add('rc-open');
+      }, 3000);
     }
-  }
-
-  function firstName(full) {
-    return String(full).trim().split(/\s+/)[0] || 'there';
-  }
-
-  function submitInput() {
-    var v = input.value.trim();
-    if (!v) return;
-    input.value = '';
-    handleUserText(v);
-  }
-
-  function handleUserText(text) {
-    clearChips();
-    addUser(text);
-    var intent = detectIntent(text);
-    if (intent) {
-      botSay(intent, function () { askStep(); });
-      return;
-    }
-    var step = currentStep();
-    if (step.key === 'contact' && !looksLikeContact(text)) {
-      contactAttempts++;
-      if (contactAttempts < 2) {
-        botSay('That looks a little short. Could you share a full phone number or email address so an advisor can reach you?', function () {});
-        return;
-      }
-    }
-    data[step.key] = text;
-    stepIndex++;
-    if (stepIndex >= STEPS.length) { finish(); return; }
-    askStep();
-  }
-
-  function looksLikeContact(text) {
-    var t = String(text).trim();
-    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(t)) return true;
-    return (t.replace(/\D/g, '').length >= 7);
-  }
-
-  function detectIntent(text) {
-    var t = ' ' + String(text).toLowerCase() + ' ';
-    if (/\b(loan|loans)\b/.test(t) && /\b(is this|is it|a loan|loan\?|loans\?)\b/.test(t)) {
-      return 'Good question. Some options are structured as loans, and others, like a working capital advance, are a purchase of a portion of your future receivables. An advisor explains exactly how each option works before you decide anything. All funding is subject to approval.';
-    }
-    if (/\b(what do you offer|what do you do|your services|what services|what products|funding options)\b/.test(t)) {
-      return 'We help business owners review working capital and business funding options, plus equipment financing and other programs that may fit how your business runs. We explain the full cost of any option in plain language before you decide. All funding is subject to approval.';
-    }
-    if (/\b(hours|what time|when are you open|are you open)\b/.test(t)) {
-      return 'The fastest way to reach a person is by phone at ' + PHONE_DISPLAY + '. Tap "Talk to a live rep" any time and we will get you connected.';
-    }
-    if (/\b(phone|call you|your number|reach you)\b/.test(t)) {
-      return 'You can call us at ' + PHONE_DISPLAY + '. An advisor can walk you through your options and answer anything I cannot.';
-    }
-    if (/\b(human|real person|live rep|representative|actual person|speak to someone|talk to someone)\b/.test(t)) {
-      return 'Of course. You can talk to a live rep right now at ' + PHONE_DISPLAY + '. If you would rather keep going here, I can take your details and an advisor will reach out shortly.';
-    }
-    return null;
-  }
-
-  /* ---------------- Finish + mailto handoff ---------------- */
-  function mailtoHref() {
-    var name = (data.name || '').trim();
-    var subject = 'Website chat — ' + (name || 'New inquiry');
-    var lines = [
-      'Name: ' + (name || ''),
-      'Working capital sought: ' + (data.amount || ''),
-      'Type of business: ' + (data.biz || ''),
-      'Time in business: ' + (data.time || ''),
-      'Monthly revenue: ' + (data.rev || ''),
-      'Phone or email: ' + (data.contact || ''),
-      '',
-      'Sent from the Raven Advance website chat.'
-    ];
-    return 'mailto:' + CHAT_INBOX +
-      '?subject=' + encodeURIComponent(subject) +
-      '&body=' + encodeURIComponent(lines.join('\n'));
-  }
-
-  function finish() {
-    var name = data.name ? firstName(data.name) : 'there';
-    botSay('Thanks, ' + name + '. I have everything I need, and an advisor will reach out shortly to go over your options. There is no obligation, and all funding is subject to approval.', function () {
-      var card = el('div', 'rc-summary');
-      card.innerHTML =
-        '<b>Your details</b><br>' +
-        'Name: ' + escapeHtml(data.name || '') + '<br>' +
-        'Working capital: ' + escapeHtml(data.amount || '') + '<br>' +
-        'Business: ' + escapeHtml(data.biz || '') + '<br>' +
-        'Time in business: ' + escapeHtml(data.time || '') + '<br>' +
-        'Monthly revenue: ' + escapeHtml(data.rev || '') + '<br>' +
-        'Contact: ' + escapeHtml(data.contact || '');
-      var row = el('div', 'rc-row rc-bot');
-      row.appendChild(el('div', 'rc-mini', BIRD));
-      row.appendChild(card);
-      msgs.appendChild(row);
-
-      var noteRow = el('div', 'rc-row rc-bot');
-      noteRow.appendChild(el('div', 'rc-mini', BIRD));
-      noteRow.appendChild(el('div', 'rc-note', 'Tap send and your email app opens with everything filled in.'));
-      msgs.appendChild(noteRow);
-
-      var actions = el('div', 'rc-actions');
-      var send = el('a', 'rc-cta rc-cta-primary', 'Send my info to Raven Advance');
-      send.href = mailtoHref();
-      var apply = el('a', 'rc-cta rc-cta-secondary', 'Start the full application');
-      apply.href = APP_URL;
-      apply.target = '_blank';
-      apply.rel = 'noopener';
-      var call = el('a', 'rc-cta rc-cta-outline', 'Talk to a live rep');
-      call.href = PHONE_TEL;
-      actions.appendChild(send);
-      actions.appendChild(apply);
-      actions.appendChild(call);
-      var aRow = el('div', 'rc-row rc-bot');
-      aRow.appendChild(el('div', 'rc-mini', BIRD));
-      aRow.appendChild(actions);
-      msgs.appendChild(aRow);
-      scrollDown();
-    });
-  }
-
-  /* ---------------- Microphone (Web Speech API) ---------------- */
-  var recognition = null;
-  function startListening(SR) {
-    if (recognition) { try { recognition.stop(); } catch (e) {} return; }
-    try {
-      recognition = new SR();
-    } catch (e) { recognition = null; return; }
-    recognition.lang = 'en-US';
-    recognition.interimResults = false;
-    recognition.maxAlternatives = 1;
-    micBtn.classList.add('rc-listening');
-    recognition.onresult = function (ev) {
-      var transcript = '';
-      for (var i = 0; i < ev.results.length; i++) {
-        if (ev.results[i].isFinal) transcript += ev.results[i][0].transcript;
-      }
-      transcript = transcript.trim();
-      if (transcript) { input.value = transcript; submitInput(); }
-    };
-    recognition.onend = function () {
-      recognition = null;
-      if (micBtn) micBtn.classList.remove('rc-listening');
-    };
-    recognition.onerror = recognition.onend;
-    try { recognition.start(); } catch (e) { recognition = null; micBtn.classList.remove('rc-listening'); }
-  }
-
-  /* ---------------- Entrance ---------------- */
-  /* ---------------- Animated raven: flight + perch life ----------------
-     The raven is one articulated SVG (wings hinged at the shoulder, head,
-     fanned tail, legs). A requestAnimationFrame timeline flies it in on a
-     choreographed path; afterwards the same bird lives on its perch (the
-     launcher button, or the panel's top corner while the chat is open)
-     with CSS idle life plus occasional JS-triggered stretches and hops. */
-  var PERCH_W = 84, PERCH_H = 63;
-  var perch = null, perchShown = false, perchState = 'button', flightActive = false;
-  var idleTimer = null;
-  var reducedMotion = false;
-  try { reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
-
-  function buildPerch() {
-    perch = el('div', 'rc-perch rc-perch-hidden', BIRD + '<div class="rc-hi" aria-hidden="true">Hi there!</div>');
-    perch.setAttribute('aria-hidden', 'true');
-    document.body.appendChild(perch);
-  }
-
-  function birdParts(root) {
-    function q(sel) { try { return root.querySelector(sel); } catch (e) { return null; } }
-    return {
-      near: q('.rc-p-wingnear'), far: q('.rc-p-wingfar'),
-      tail: q('.rc-p-tail'), legs: q('.rc-p-legs'), head: q('.rc-p-head')
-    };
-  }
-
-  function setT(elm, tr) { if (elm) { try { elm.style.transform = tr; } catch (e) {} } }
-
-  /* Perch anchors mirror the CSS layout numbers exactly (launcher and
-     panel position/size), so no measuring of transitioning elements. */
-  function perchPos(which) {
-    var W = window.innerWidth || 1280, H = window.innerHeight || 800;
-    var small = W <= 480;
-    if (which === 'panel') {
-      var pW = Math.min(376, W - 20), pH = Math.min(580, H - 36);
-      var pRight = small ? 10 : 22, pBottom = small ? 10 : 22;
-      var panelLeft = W - pRight - pW, panelTop = H - pBottom - pH;
-      return { x: panelLeft + pW - PERCH_W - 24, y: panelTop - PERCH_H + 15 };
-    }
-    var lRight = small ? 16 : 22, lBottom = small ? 16 : 22;
-    var lLeft = W - lRight - 62, lTop = H - lBottom - 62;
-    return { x: lLeft + 31 - PERCH_W / 2 + 6, y: lTop - PERCH_H + 17 };
-  }
-
-  function perchCenter(which) {
-    var p = perchPos(which);
-    return { x: p.x + PERCH_W / 2, y: p.y + PERCH_H / 2 };
-  }
-
-  function placePerch(which, animate) {
-    if (!perch) return;
-    var pos = perchPos(which);
-    if (!animate) perch.classList.add('rc-notrans');
-    perch.style.left = pos.x + 'px';
-    perch.style.top = pos.y + 'px';
-    if (!animate) { void perch.offsetWidth; perch.classList.remove('rc-notrans'); }
-  }
-
-  function showPerch(which, landed) {
-    if (!perch) return;
-    perchState = which;
-    placePerch(which, false);
-    perch.classList.remove('rc-perch-hidden');
-    perchShown = true;
-    if (landed && !reducedMotion) {
-      perch.classList.add('rc-landbounce');
-      setTimeout(function () { perch.classList.remove('rc-landbounce'); }, 540);
-    }
-    startIdle();
-  }
-
-  function movePerch(which) {
-    perchState = which;
-    if (!perch) return;
-    if (flightActive) return; /* the flight's finish() places the bird */
-    if (!perchShown) { showPerch(which, false); return; }
-    if (reducedMotion) { placePerch(which, false); return; }
-    var cls = which === 'panel' ? 'rc-hoparc' : 'rc-loopback';
-    perch.classList.add(cls);
-    perch.classList.add('rc-flutter');
-    placePerch(which, true);
-    setTimeout(function () {
-      perch.classList.remove(cls);
-      perch.classList.remove('rc-flutter');
-    }, which === 'panel' ? 620 : 880);
-  }
-
-  /* Idle life: continuous micro-motion is CSS; a bigger move (wing
-     stretch or a short hop) fires every ~12-20s while the tab is visible. */
-  function startIdle() { scheduleBigMove(); }
-
-  function scheduleBigMove() {
-    if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
-    if (!perchShown || reducedMotion) return;
-    idleTimer = setTimeout(function () {
-      idleTimer = null;
-      if (!document.hidden && perchShown && perch) {
-        var cls = Math.random() < 0.5 ? 'rc-stretch' : 'rc-hopmove';
-        perch.classList.add(cls);
-        setTimeout(function () { perch.classList.remove(cls); }, cls === 'rc-stretch' ? 1180 : 680);
-      }
-      scheduleBigMove();
-    }, 12000 + Math.random() * 8000);
-  }
-
-  if (document.addEventListener) {
-    document.addEventListener('visibilitychange', function () {
-      if (!perch) return;
-      if (document.hidden) {
-        perch.classList.add('rc-paused');
-        if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
-      } else {
-        perch.classList.remove('rc-paused');
-        scheduleBigMove();
-      }
-    });
-  }
-
-  var resizeRaf = 0;
-  if (window.addEventListener) {
-    window.addEventListener('resize', function () {
-      if (!perchShown || resizeRaf) return;
-      resizeRaf = requestAnimationFrame(function () {
-        resizeRaf = 0;
-        placePerch(perchState, false);
-      });
-    });
-  }
-
-  function showBubbleThen(fn) {
-    if (reducedMotion || !perch) { fn(); return; }
-    perch.classList.add('rc-hi-show');
-    setTimeout(function () {
-      perch.classList.remove('rc-hi-show');
-      perch.classList.add('rc-hi-hide');
-      setTimeout(function () { perch.classList.remove('rc-hi-hide'); }, 280);
-      fn();
-    }, 1000);
-  }
-
-  /* Flight path keyframes. fx/fy are offsets from the landing point as
-     fractions of the viewport; s = scale; rot = body bank/pitch (deg);
-     amp/freq/base = wing flap amplitude (deg), rate (Hz) and base angle
-     (deg, negative = folded back); fan = tail fan 0..1; legs = legs
-     extended 0 (tucked) .. 1 (down). Phases: powered entry, cruise into
-     one full banking circle, glide dive, landing flare, two-bounce settle. */
-  var FLIGHT_KEYS = [
-    { t: 0.00,  fx: -0.600, fy: -0.680, s: 0.400, rot: 12,  amp: 30, freq: 3.00, base: 4,   fan: 0.00, legs: 0 },
-    { t: 0.14,  fx: -0.470, fy: -0.500, s: 0.550, rot: 4,   amp: 30, freq: 3.00, base: 2,   fan: 0.00, legs: 0 },
-    { t: 0.26,  fx: -0.240, fy: -0.520, s: 0.700, rot: -2,  amp: 15, freq: 1.70, base: -8,  fan: 0.10, legs: 0 },
-    { t: 0.295, fx: -0.155, fy: -0.485, s: 0.730, rot: -10, amp: 15, freq: 1.70, base: -8,  fan: 0.10, legs: 0 },
-    { t: 0.33,  fx: -0.120, fy: -0.400, s: 0.760, rot: -16, amp: 15, freq: 1.70, base: -8,  fan: 0.10, legs: 0 },
-    { t: 0.365, fx: -0.155, fy: -0.315, s: 0.780, rot: -12, amp: 15, freq: 1.70, base: -8,  fan: 0.10, legs: 0 },
-    { t: 0.40,  fx: -0.240, fy: -0.280, s: 0.790, rot: -4,  amp: 15, freq: 1.70, base: -8,  fan: 0.10, legs: 0 },
-    { t: 0.435, fx: -0.325, fy: -0.315, s: 0.780, rot: -12, amp: 15, freq: 1.70, base: -8,  fan: 0.10, legs: 0 },
-    { t: 0.47,  fx: -0.360, fy: -0.400, s: 0.760, rot: -16, amp: 15, freq: 1.70, base: -8,  fan: 0.10, legs: 0 },
-    { t: 0.505, fx: -0.325, fy: -0.485, s: 0.730, rot: -10, amp: 15, freq: 1.70, base: -8,  fan: 0.10, legs: 0 },
-    { t: 0.54,  fx: -0.240, fy: -0.520, s: 0.700, rot: -2,  amp: 13, freq: 1.60, base: -8,  fan: 0.10, legs: 0 },
-    { t: 0.62,  fx: -0.130, fy: -0.330, s: 0.880, rot: 15,  amp: 2,  freq: 1.60, base: -30, fan: 0.15, legs: 0 },
-    { t: 0.70,  fx: -0.050, fy: -0.140, s: 0.970, rot: 7,   amp: 2,  freq: 1.60, base: -28, fan: 0.25, legs: 0.1 },
-    { t: 0.79,  fx: -0.020, fy: -0.050, s: 0.900, rot: -13, amp: 15, freq: 1.15, base: 26,  fan: 1.00, legs: 0.8 },
-    { t: 0.87,  fx: -0.006, fy: -0.014, s: 0.885, rot: -6,  amp: 13, freq: 1.10, base: 20,  fan: 0.90, legs: 1 },
-    { t: 0.93,  fx: 0.000, fy: 0.006,  s: 0.875, rot: -1,  amp: 4,  freq: 1.20, base: -20, fan: 0.40, legs: 1 },
-    { t: 0.965, fx: 0.000, fy: -0.008, s: 0.875, rot: 0,   amp: 0,  freq: 1.20, base: -52, fan: 0.15, legs: 1 },
-    { t: 1.00,  fx: 0.000, fy: 0.000,  s: 0.875, rot: 0,   amp: 0,  freq: 1.20, base: -52, fan: 0.00, legs: 1 }
-  ];
-
-  function runFlight(onLanded) {
-    if (flightActive) return;
-    flightActive = true;
-    var mobile = false;
-    try { mobile = window.matchMedia('(max-width: 640px)').matches; } catch (e) {}
-    var T = mobile ? 2300 : 3400;
-    var mx = mobile ? 0.5 : 1, my = mobile ? 0.55 : 1;
-    var W = window.innerWidth || 1280, H = window.innerHeight || 800;
-    var target = perchCenter('button');
-
-    var flyer = el('div', 'rc-flyer');
-    flyer.innerHTML = '<div class="rc-flyer-move"><div class="rc-flyer-face">' + BIRD + '</div></div>';
-    document.body.appendChild(flyer);
-    var move = flyer.firstChild;
-    var face = move ? move.firstChild : null;
-    var parts = birdParts(flyer);
-    var shadow = el('div', 'rc-shadow');
-    document.body.appendChild(shadow);
-    var trail = el('div', 'rc-trail');
-    document.body.appendChild(trail);
-
-    var elapsed = 0, lastTs = null, phase = 0, facing = 1, prevX = null, lastSpark = 0, finished = false;
-
-    function lerp(a, b, u) { return a + (b - a) * u; }
-    function smooth(u) { return u * u * (3 - 2 * u); }
-
-    function poseAt(t) {
-      var i = 0;
-      while (i < FLIGHT_KEYS.length - 2 && t > FLIGHT_KEYS[i + 1].t) i++;
-      var a = FLIGHT_KEYS[i], b = FLIGHT_KEYS[i + 1];
-      var u = smooth(Math.min(1, Math.max(0, (t - a.t) / (b.t - a.t))));
-      return {
-        x: target.x + lerp(a.fx, b.fx, u) * W * mx,
-        y: target.y + lerp(a.fy, b.fy, u) * H * my,
-        s: lerp(a.s, b.s, u),
-        rot: lerp(a.rot, b.rot, u),
-        amp: lerp(a.amp, b.amp, u),
-        freq: lerp(a.freq, b.freq, u),
-        base: lerp(a.base, b.base, u),
-        fan: lerp(a.fan, b.fan, u),
-        legs: lerp(a.legs, b.legs, u)
-      };
-    }
-
-    function spawnSpark(p) {
-      if (trail.childNodes.length > 44) return;
-      var s = el('span', 'rc-spark');
-      var size = 3 + Math.random() * 3.5;
-      s.style.width = size.toFixed(1) + 'px';
-      s.style.height = size.toFixed(1) + 'px';
-      s.style.left = (p.x - facing * 30 + (Math.random() * 14 - 7)).toFixed(1) + 'px';
-      s.style.top = (p.y + 2 + (Math.random() * 10 - 5)).toFixed(1) + 'px';
-      s.style.setProperty('--dx', (Math.random() * 30 - 15 - facing * 10).toFixed(0) + 'px');
-      s.style.setProperty('--dy', (26 + Math.random() * 36).toFixed(0) + 'px');
-      var dur = 650 + Math.random() * 550;
-      s.style.animationDuration = dur.toFixed(0) + 'ms';
-      trail.appendChild(s);
-      setTimeout(function () { s.remove(); }, dur + 80);
-    }
-
-    function finish() {
-      if (finished) return;
-      finished = true;
-      flightActive = false;
-      try { flyer.remove(); } catch (e) {}
-      try { shadow.remove(); } catch (e) {}
-      try { trail.remove(); } catch (e) {}
-      var panelOpen = panel.classList.contains('rc-open');
-      showPerch(panelOpen ? 'panel' : 'button', !panelOpen);
-      if (onLanded) onLanded();
-    }
-
-    function frame(ts) {
-      if (finished) return;
-      if (lastTs === null) lastTs = ts;
-      var dt = Math.min(64, Math.max(0, ts - lastTs));
-      lastTs = ts;
-      elapsed += dt;
-      var t = elapsed / T;
-      if (t >= 1) { finish(); return; }
-      var p = poseAt(t);
-      phase += 2 * Math.PI * p.freq * (dt / 1000);
-      setT(parts.near, 'rotate(' + (p.base + Math.sin(phase) * p.amp).toFixed(1) + 'deg)');
-      setT(parts.far, 'rotate(' + (p.base + 5 + Math.sin(phase - 1.2) * p.amp * 0.85).toFixed(1) + 'deg)');
-      setT(parts.tail, 'rotate(' + (-5 * p.fan).toFixed(1) + 'deg) scale(' + (1 + 0.2 * p.fan).toFixed(3) + ', ' + (1 + 0.1 * p.fan).toFixed(3) + ')');
-      setT(parts.legs, 'rotate(' + (66 * (1 - p.legs)).toFixed(1) + 'deg)');
-      setT(parts.head, 'rotate(' + (p.rot * 0.3).toFixed(1) + 'deg)');
-      if (move) {
-        move.style.transform = 'translate(' + (p.x - 48).toFixed(1) + 'px, ' + (p.y - 36).toFixed(1) + 'px) rotate(' + p.rot.toFixed(1) + 'deg) scale(' + p.s.toFixed(3) + ')';
-      }
-      flyer.style.opacity = Math.min(1, 0.25 + t / 0.05).toFixed(2);
-      if (prevX !== null && face) {
-        var vx = p.x - prevX;
-        if (vx < -0.5 && facing !== -1) { facing = -1; face.classList.add('rc-face-left'); }
-        else if (vx > 0.5 && facing !== 1) { facing = 1; face.classList.remove('rc-face-left'); }
-      }
-      prevX = p.x;
-      var prox = Math.max(0, Math.min(1, 1 - (target.y - p.y) / (H * 0.75)));
-      var sw = 36 + 68 * prox;
-      shadow.style.width = sw.toFixed(0) + 'px';
-      shadow.style.transform = 'translateX(' + (p.x - sw / 2).toFixed(1) + 'px)';
-      shadow.style.opacity = (0.38 * prox * Math.min(1, 0.2 + t / 0.08)).toFixed(2);
-      if (t < 0.93 && elapsed - lastSpark > 45) { lastSpark = elapsed; spawnSpark(p); }
-      requestAnimationFrame(frame);
-    }
-
-    requestAnimationFrame(frame);
-    setTimeout(finish, T + 1500); /* safety net if rAF stalls */
-  }
-
-  function init() {
-    build();
-    setTimeout(function () {
-      launcher.classList.remove('rc-hidden');
-      var already = false;
-      try { already = !!sessionStorage.getItem(SESSION_KEY); } catch (e) {}
-      if (already) { showPerch('button', false); return; }
-      try { sessionStorage.setItem(SESSION_KEY, '1'); } catch (e) {}
-      if (reducedMotion) {
-        showPerch('panel', false);
-        openPanel();
-      } else {
-        runFlight(function () {
-          if (panel.classList.contains('rc-open')) return;
-          showBubbleThen(openPanel);
-        });
-      }
-    }, 1200);
   }
 
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', init);
+    document.addEventListener('DOMContentLoaded', build);
   } else {
-    init();
+    build();
   }
 })();

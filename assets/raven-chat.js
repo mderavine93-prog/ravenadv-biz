@@ -17,10 +17,10 @@
   var PHONE_DISPLAY = '(202) 517-8731';
   var PHONE_TEL = 'tel:+12025178731';
   var EMAIL = 'sales@ravenadv.org';
-  var SESSION_DISMISSED_KEY = 'rcReceptionistDismissed_20261226c';
-  var SESSION_SHOWN_KEY = 'rcReceptionistShown_20261226c';
+  var SESSION_DISMISSED_KEY = 'rcReceptionistDismissed_20261226d';
+  var SESSION_SHOWN_KEY = 'rcReceptionistShown_20261226d';
 
-  var ASSET_V = '?v=20261226c';
+  var ASSET_V = '?v=20261226d';
   var VOICE_BASE = '/assets/receptionist-voice/';
 
   /* Phase 2 swappable engine configuration (default: 'guided') */
@@ -260,10 +260,11 @@
     waveStage.classList.toggle('rc-listening', stageMode === 'listening');
     waveStage.classList.toggle('rc-thinking', stageMode === 'thinking');
     if (stageStatusText) {
-      if (stageMode === 'speaking') stageStatusText.textContent = 'Speaking…';
-      else if (stageMode === 'listening') stageStatusText.textContent = 'Listening…';
-      else if (stageMode === 'thinking') stageStatusText.textContent = 'Thinking…';
-      else stageStatusText.textContent = 'Ready';
+      var tt = (typeof t === 'function') ? t : function (k) { return { speaking: 'Speaking…', listening: 'Listening…', thinking: 'Thinking…', ready: 'Ready' }[k]; };
+      if (stageMode === 'speaking') stageStatusText.textContent = tt('speaking');
+      else if (stageMode === 'listening') stageStatusText.textContent = tt('listening');
+      else if (stageMode === 'thinking') stageStatusText.textContent = tt('thinking');
+      else stageStatusText.textContent = tt('ready');
     }
     if (reducedMotion) drawWaveFrame(0);
   }
@@ -602,7 +603,16 @@
       a.onended = finish;
       a.onerror = finish;
       a.src = url;
+      try { a.playbackRate = speed; } catch (e) {}
+      if (clipId === 'greeting') { try { window.__omniGreetPlayAt = performance.now(); } catch (e) {} }
       var p = a.play();
+      if (clipId === 'greeting' && p && typeof p.then === 'function') {
+        p.then(function () {
+          try {
+            window.__omniGreetStartedMs = Math.round(performance.now() - (window.__omniOpenAt || window.__omniGreetPlayAt));
+          } catch (e) {}
+        }).catch(function () {});
+      }
       if (p && typeof p.catch === 'function') {
         p.catch(finish);
       }
@@ -682,6 +692,8 @@
   }
 
   function addNotice(text) {
+    text = complianceGuard(text, lastUserAskedIdentity);
+    record('note', text);
     var row = el('div', 'rc-row rc-bot');
     row.appendChild(el('div', 'rc-notice', esc(text)));
     msgs.appendChild(row);
@@ -707,7 +719,7 @@
       if (input) input.focus();
       return;
     }
-    recognition.lang = 'en-US';
+    recognition.lang = lang === 'es' ? 'es-US' : 'en-US';
     recognition.interimResults = false;
     recognition.maxAlternatives = 1;
     listening = true;
@@ -805,6 +817,9 @@
 
   /* ---------------- UI Helpers ---------------- */
   function addBotMessage(text, clipId, autoListenAfter) {
+    text = complianceGuard(text, lastUserAskedIdentity);
+    record('bot', text);
+    setCaption(text);
     var row = el('div', 'rc-row rc-bot');
     row.appendChild(el('div', 'rc-mini', BIRD_SVG));
     var bubble = el('div', 'rc-bubble', esc(text));
@@ -822,6 +837,7 @@
   }
 
   function addUserMessage(text) {
+    record('user', text);
     var row = el('div', 'rc-row rc-user');
     row.appendChild(el('div', 'rc-bubble', esc(text)));
     msgs.appendChild(row);
@@ -835,6 +851,7 @@
       var b = el('button', 'rc-chip', esc(label));
       b.type = 'button';
       b.addEventListener('click', function () {
+        stopSpeaking();
         handleUserInput(label);
       });
       chips.appendChild(b);
@@ -871,6 +888,7 @@
   }
 
   function buildMessageSummary() {
+    if (typeof buildLeadSummary === 'function' && transcript.length) return buildLeadSummary();
     return [
       'Funding amount: ' + (data.amount || 'Not provided'),
       'Business type: ' + (data.biz || 'Not provided'),
@@ -974,8 +992,11 @@
 
   function renderConsentStep() {
     renderChips(null);
-    var v = pickVariant(STEPS[stepIndex]);
-    addBotMessage(v.text, v.clip, false);
+    var v = stepPrompt(STEPS[stepIndex]);
+    var nm = firstName();
+    var lead = nm ? (lang === 'es' ? 'Gracias, ' + nm + '. ' : 'Thanks, ' + nm + '. ') : '';
+    addBotMessage(lead + v.text, v.clip, false);
+    leadKind = 'intake';
 
     var row = el('div', 'rc-row rc-bot');
     row.appendChild(el('div', 'rc-mini', BIRD_SVG));
@@ -1185,7 +1206,7 @@
     var faq = matchFaq(text);
     if (faq) {
       addBotMessage(faq.text, faq.clip, true);
-      renderChips(STEPS[stepIndex].chips);
+      renderChips(stepChips(STEPS[stepIndex]));
       return;
     }
 
@@ -1206,15 +1227,17 @@
 
     data[st.key] = text;
     stepIndex++;
+    syncProfile();
+    var ack = warmAck(st.key, text);
 
     if (stepIndex >= STEPS.length - 1) {
       renderConsentStep();
       return;
     }
 
-    var nextV = pickVariant(STEPS[stepIndex]);
-    renderChips(STEPS[stepIndex].chips);
-    addBotMessage(nextV.text, nextV.clip, true);
+    var nextV = stepPrompt(STEPS[stepIndex]);
+    renderChips(stepChips(STEPS[stepIndex]));
+    addBotMessage((ack ? ack + ' ' : '') + nextV.text, nextV.clip, true);
   }
 
   /* Phase 2 live OmniBrain streaming engine (active only when RAVEN_ASSISTANT_MODE === 'live' & endpoint configured) */
@@ -1244,6 +1267,14 @@
         text: text,
         pagePath: location.pathname,
         history: liveHistory.slice(0, -1),
+        profile: {
+          name: firstName() || undefined,
+          businessType: data.biz || profile.businessType || undefined,
+          capitalNeed: data.amount || profile.amount || undefined,
+          city: profile.city || undefined,
+          language: lang
+        },
+        priorSummary: transcript.length > 2 ? transcript.slice(-12).map(function (m) { return (m.r === 'user' ? 'Visitor: ' : 'Omni: ') + m.t; }).join('\n').slice(0, 1500) : undefined,
         tts: speakOn,
         turnstileToken: tsToken || undefined
       }),
@@ -1313,22 +1344,56 @@
     });
   }
 
+  var STOP_ES_RE = /^(para|alto|cancelar|no me contacten|d[eé]jenme en paz|baja)\b/i;
+
   function handleUserInput(raw) {
     var text = String(raw || '').trim();
     if (!text) return;
     if (input) input.value = '';
+    stopSpeaking(); /* barge-in: any new visitor turn stops playback */
     addUserMessage(text);
+    lastUserAskedIdentity = askedIdentity(text);
 
-    if (STOP_RE.test(text)) {
+    if (STOP_RE.test(text) || STOP_ES_RE.test(text)) {
       handleOptOut();
+      saveState();
       return;
     }
+
+    if (detectSpanish(text) && lang !== 'es') setLang('es', 'auto');
 
     if (isLiveMode()) {
       handleLiveInput(text);
       return;
     }
+    handleGuidedInputV2(text);
+  }
+
+  function handleGuidedInputV2(text) {
+    var action = isActionLabel(text);
+    if (action === 'quiz') { startQuiz(); return; }
+    if (action === 'calc') { startCalc(); return; }
+    if (action === 'book') { startBook(); return; }
+    if (action === 'checklist') { startChecklist(); return; }
+    if (action === 'cont') { continueIntake(); saveState(); return; }
+
+    if (flow === 'quiz') { handleQuiz(text); return; }
+    if (flow === 'calc') { handleCalc(text); return; }
+    if (flow === 'book') { handleBook(text); saveState(); return; }
+    if (flow === 'checklist') {
+      var notEmail = handleChecklist(text);
+      if (!notEmail) { saveState(); return; }
+      flow = null;
+    }
+
+    var st = STEPS[stepIndex];
+    var contactStep = st && /^(name|phone|email|consent)$/.test(st.key);
+    if (!isChipAnswer(text) && isQuestionLike(text) && !(contactStep && st.key === 'consent' && /^(yes|no|s[ií])\b/i.test(text))) {
+      answerFromKnowledge(text);
+      return;
+    }
     handleGuidedInput(text);
+    saveState();
   }
 
   /* ---------------- Open / Close / Greeting ---------------- */
@@ -1352,37 +1417,93 @@
     mountStageIn(greetStageSlot);
   }
 
+  function preferredSpeak() {
+    try { return localStorage.getItem(LS_MUTE) !== '1'; } catch (e) { return true; }
+  }
+
+  function restoreState(snap) {
+    started = true;
+    ended = !!snap.ended;
+    stepIndex = snap.stepIndex || 0;
+    data = snap.data || {};
+    quiz = snap.quiz || {};
+    questionsAsked = snap.questions || [];
+    if (snap.lang === 'es' && lang !== 'es') { lang = 'es'; }
+    transcript = [];
+    msgs.innerHTML = '';
+    (snap.transcript || []).forEach(function (m) {
+      if (m.r === 'user') addUserMessage(m.t);
+      else if (m.r === 'note') addNotice(m.t);
+      else addBotMessage(m.t, null, false);
+    });
+    resumed = true;
+    syncProfile();
+    var rg = returningGreeting();
+    addNotice(rg || t('resumeNote'));
+    var st = STEPS[stepIndex];
+    if (!ended && st && st.key === 'consent' && data.email) renderConsentStep();
+    else if (!ended) renderChips((stepChips(st) || []).concat([t('book')]));
+    else renderChips([t('book'), t('checklist')]);
+    refreshLangUi();
+    gaOmni('omni_resume', {});
+  }
+
   function openPanel(mode) {
-    /* mode: 'talk' | 'type' | 'launcher' */
+    /* mode: 'talk' | 'type' | 'launcher' | 'exit' */
+    try { window.__omniOpenAt = performance.now(); } catch (e) {}
+    lastFocus = document.activeElement;
     hideGreeting(true);
+    hideExitNudge();
     if (launcher) launcher.classList.add('rc-hidden');
     panel.classList.add('rc-open');
     mountStageIn(panelStageSlot);
+    loadKnowledge();
     gaEvent('receptionist_open', { trigger: mode || 'launcher' });
+    gaOmni('omni_open', { trigger: mode || 'launcher' });
 
+    var wantSpeak = preferredSpeak();
     if (mode === 'talk') {
       voiceMode = true;
       setSpeaker(true);
       gaEvent('receptionist_start_voice', {});
     } else if (!started) {
-      setSpeaker(true);
+      setSpeaker(wantSpeak);
     }
 
     if (!started) {
-      started = true;
-      stepIndex = 0;
-      ended = false;
-      data = {};
-      liveHistory = [];
-      msgs.innerHTML = '';
-      renderChips(STEPS[0].chips);
-      addBotMessage(GREETING.text, GREETING.clip, mode === 'talk');
+      var snap = loadState();
+      if (snap && snap.started && (snap.transcript || []).length) {
+        restoreState(snap);
+        if (mode === 'talk') startListening();
+      } else {
+        started = true;
+        stepIndex = 0;
+        ended = false;
+        data = {};
+        liveHistory = [];
+        transcript = [];
+        msgs.innerHTML = '';
+        if (lang === 'es') {
+          renderChips(stepChips(STEPS[0]));
+          addBotMessage(ES_GREETING, null, false);
+          if (mode === 'talk') setTimeout(startListening, 300);
+        } else {
+          renderChips(STEPS[0].chips);
+          addBotMessage(GREETING.text, GREETING.clip, mode === 'talk');
+        }
+        var rg0 = returningGreeting();
+        if (rg0) addNotice(rg0);
+        var pc = pageContext();
+        if (!pc.home && pc.sub) addNotice(pc.sub);
+        updatePageChip();
+        saveState();
+      }
     } else if (mode === 'talk') {
       startListening();
     }
 
     if (mode !== 'talk' && input) {
-      setTimeout(function () { input.focus(); }, 60);
+      setTimeout(function () { try { input.focus({ preventScroll: true }); } catch (e) { input.focus(); } }, 60);
     }
   }
 
@@ -1393,11 +1514,18 @@
     panel.classList.remove('rc-open');
     try { sessionStorage.setItem(SESSION_DISMISSED_KEY, '1'); } catch (e) {}
     if (launcher) launcher.classList.remove('rc-hidden');
+    saveState();
+    if (lastFocus && typeof lastFocus.focus === 'function') { try { lastFocus.focus({ preventScroll: true }); } catch (e) {} }
+    else if (launcher) launcher.focus();
   }
 
   function restart() {
     stopListening();
     stopSpeaking();
+    clearState();
+    profile = { firstName: '', businessType: '', amount: '', city: '', topics: [], visits: 0 };
+    try { localStorage.removeItem(LS_PROFILE); } catch (e) {}
+    flow = null; quiz = {}; calc = {}; questionsAsked = []; transcript = []; resumed = false; leadKind = 'intake';
     started = false;
     ended = false;
     stepIndex = 0;
@@ -1408,9 +1536,856 @@
     msgs.innerHTML = '';
     chips.innerHTML = '';
     started = true;
-    renderChips(STEPS[0].chips);
-    addBotMessage(GREETING.text, GREETING.clip, false);
+    if (lang === 'es') { renderChips(stepChips(STEPS[0])); addBotMessage(ES_GREETING, null, false); }
+    else { renderChips(STEPS[0].chips); addBotMessage(GREETING.text, GREETING.clip, false); }
+    gaOmni('omni_start_fresh', {});
     if (input) input.focus();
+  }
+
+  var lastUserAskedIdentity = false;
+
+  /* ======================================================================
+     Omni v2 (20261226d): 430-entry knowledge library + 20 approved upgrades
+     Guided mode only renders captions/bubbles for dynamic answers — the only
+     audio is Max's cloned pre-rendered clips (greeting.mp3 etc). No browser TTS.
+     ====================================================================== */
+  var V2 = '20261226d';
+  var LS_STATE = 'rcOmniState_v2';
+  var LS_MUTE = 'rcOmniMuted_v2';
+  var LS_SPEED = 'rcOmniSpeed_v2';
+  var LS_LANG = 'rcOmniLang_v2';
+  var SS_EXIT = 'rcOmniExitNudge_v2';
+  var SPEEDS = [0.9, 1, 1.15];
+
+  var lang = 'en';
+  var speed = 1;
+  var transcript = [];      /* [{r:'bot'|'user'|'note', t:text}] */
+  var questionsAsked = [];
+  var kbRetriever = null;
+  var kbLoading = null;
+  var flow = null;          /* null | 'quiz' | 'calc' | 'book' | 'checklist' */
+  var flowData = {};
+  var quiz = {};
+  var calc = {};
+  var leadKind = 'intake';
+  var resumed = false;
+  var lastFocus = null;
+  var captionEl = null, toolbar = null, langBtns = {}, speedBtn = null, pageChipEl = null, exitNudge = null;
+  var greetingPreloaded = false;
+  var pendingLead = null;
+
+  var T = {
+    en: {
+      placeholder: 'Type or tap mic to speak…', ready: 'Ready', speaking: 'Speaking…', listening: 'Listening…', thinking: 'Thinking…',
+      listenHint: 'Listening… speak your answer', micOff: 'Mic off',
+      quiz: 'Find my funding fit', calc: 'Calculator', book: 'Book a call', checklist: 'Checklist', cont: 'Continue my request', fresh: 'Start fresh',
+      resumeNote: 'Welcome back. We picked up where you left off.',
+      followups: ['What documents do I need?', 'How does the process work?', 'Book a call'],
+      quizIntro: 'Quick fit check: 4 short questions. I’ll summarize what to discuss with a specialist. No promises, just a starting point.',
+      qAmount: 'About how much capital are you looking for?', qRev: 'About how much does the business bring in per month?',
+      qTime: 'How long have you been in business?', qUse: 'What would you use the funds for?',
+      quizDone: 'Here’s your fit summary to discuss with a specialist:',
+      calcIntro: 'Let’s size your need. About how much do you want to cover?',
+      calcMonths: 'How many months should the capital help cover?',
+      calcDone: 'Here’s a simple planning estimate:',
+      bookIntro: 'Happy to set up a call with a specialist. What’s your name?',
+      bookPhone: 'What’s the best phone number to reach you?', bookWhen: 'When should a specialist call you?',
+      checkIntro: 'Here’s our free Funding Readiness Checklist. Want it emailed too? Enter your email, or just download it.',
+      consentBook: 'Yes, it is OK for a Raven Advance funding specialist to contact me by phone, text, or email about my request.',
+      consentCheck: 'Yes, email me the checklist and allow a Raven Advance specialist to follow up by email about funding.',
+      submit: 'Submit', download: 'Download the checklist (PDF)', callNow: 'Call ',
+      sentLive: 'Thanks! A specialist will reach out during business hours (Mon–Fri, 9 AM–6 PM ET).',
+      sentAfter: 'Thanks! We’re closed right now, so a specialist will follow up the next business morning (Mon–Fri, 9 AM–6 PM ET).',
+      handoff: 'Tap below to finish sending your pre-filled request on our contact page.',
+      needConsent: 'Please check the permission box before submitting.',
+      badPhone: 'Please enter a phone number with at least 7 digits.', badEmail: 'That doesn’t look like an email. Try name@company.com.',
+      exit: 'Before you go, want the free funding checklist?', exitYes: 'Get the checklist',
+      aiLabel: 'Omni · AI assistant', speedLabel: 'Playback speed', mute: 'Mute or unmute voice',
+      times: ['As soon as possible', 'Morning', 'Afternoon', 'Next business morning'],
+      months: ['1 month', '3 months', '6 months', '12 months'],
+      discuss: 'Options to discuss', planning: 'Planning amount', runway: 'Roughly covers monthly costs of',
+      disclaimer: 'This is general guidance from a commercial financing broker, not an offer or approval. Terms depend on third-party funding partners and your business profile.'
+    },
+    es: {
+      placeholder: 'Escribe o toca el micrófono…', ready: 'Listo', speaking: 'Hablando…', listening: 'Escuchando…', thinking: 'Pensando…',
+      listenHint: 'Escuchando… di tu respuesta', micOff: 'Apagar mic',
+      quiz: 'Encontrar mi opción', calc: 'Calculadora', book: 'Agendar llamada', checklist: 'Lista gratis', cont: 'Continuar mi solicitud', fresh: 'Empezar de nuevo',
+      resumeNote: 'Bienvenido de nuevo. Continuamos donde lo dejaste.',
+      followups: ['¿Qué documentos necesito?', '¿Cómo funciona el proceso?', 'Agendar llamada'],
+      quizIntro: 'Revisión rápida: 4 preguntas cortas. Te resumo qué conversar con un especialista. Sin promesas, solo un punto de partida.',
+      qAmount: '¿Cuánto capital buscas aproximadamente?', qRev: '¿Cuánto ingresa el negocio al mes, aproximadamente?',
+      qTime: '¿Cuánto tiempo lleva operando el negocio?', qUse: '¿Para qué usarías los fondos?',
+      quizDone: 'Este es tu resumen para conversar con un especialista:',
+      calcIntro: 'Calculemos tu necesidad. ¿Cuánto quieres cubrir aproximadamente?',
+      calcMonths: '¿Cuántos meses debería ayudar a cubrir el capital?',
+      calcDone: 'Esta es una estimación simple de planificación:',
+      bookIntro: 'Con gusto agendo una llamada con un especialista. ¿Cómo te llamas?',
+      bookPhone: '¿Cuál es el mejor número para llamarte?', bookWhen: '¿Cuándo debería llamarte un especialista?',
+      checkIntro: 'Aquí está nuestra Lista de Preparación gratis. ¿Quieres recibirla por correo? Escribe tu email o descárgala.',
+      consentBook: 'Sí, autorizo a un especialista de financiamiento de Raven Advance a contactarme por teléfono, texto o email sobre mi solicitud.',
+      consentCheck: 'Sí, envíenme la lista por email y permito que un especialista de Raven Advance me contacte por email sobre financiamiento.',
+      submit: 'Enviar', download: 'Descargar la lista (PDF)', callNow: 'Llamar ',
+      sentLive: '¡Gracias! Un especialista te contactará en horario laboral (lun–vie, 9 AM–6 PM ET).',
+      sentAfter: '¡Gracias! Ahora estamos cerrados; un especialista te contactará la próxima mañana hábil (lun–vie, 9 AM–6 PM ET).',
+      handoff: 'Toca abajo para terminar de enviar tu solicitud prellenada en nuestra página de contacto.',
+      needConsent: 'Por favor marca la casilla de permiso antes de enviar.',
+      badPhone: 'Escribe un número de teléfono con al menos 7 dígitos.', badEmail: 'Ese email no parece válido. Prueba nombre@empresa.com.',
+      exit: 'Antes de irte, ¿quieres la lista de preparación gratis?', exitYes: 'Ver la lista',
+      aiLabel: 'Omni · Asistente de IA', speedLabel: 'Velocidad de reproducción', mute: 'Silenciar o activar la voz',
+      times: ['Lo antes posible', 'En la mañana', 'En la tarde', 'Próxima mañana hábil'],
+      months: ['1 mes', '3 meses', '6 meses', '12 meses'],
+      discuss: 'Opciones para conversar', planning: 'Monto de planificación', runway: 'Cubre aproximadamente costos mensuales de',
+      disclaimer: 'Es orientación general de un corredor de financiamiento comercial, no una oferta ni aprobación. Los términos dependen de los socios financieros externos y del perfil de tu negocio.'
+    }
+  };
+  function t(k) { return (T[lang] && T[lang][k]) || T.en[k]; }
+
+  var ES_STEPS = {
+    amount: 'Hola, soy Omni, el asistente aquí. ¿Cuánto capital necesitas?',
+    biz: 'Entendido. ¿Qué tipo de negocio tienes?',
+    time: '¿Cuánto tiempo lleva operando el negocio?',
+    rev: '¿Cuál es tu ingreso mensual promedio? Un aproximado está bien.',
+    use: '¿Para qué usarías el capital?',
+    name: 'Casi listo. ¿Cuál es tu nombre completo?',
+    phone: '¿Cuál es el mejor número para contactarte?',
+    email: '¿Y cuál es tu mejor email?',
+    consent: 'Último paso. ¿Está bien que un especialista de Raven Advance te contacte por teléfono, texto o email sobre esta solicitud?'
+  };
+  var ES_CHIPS = {
+    amount: ['Menos de $25k', '$25k–$50k', '$50k–$150k', '$150k–$500k', '$500k+', 'No estoy seguro'],
+    biz: ['Restaurante / comida', 'Construcción / oficios', 'Camiones / logística', 'Tienda / comercio en línea', 'Médico / bienestar', 'Servicios profesionales', 'Otro'],
+    time: ['Menos de 6 meses', '6–12 meses', '1–2 años', '2–5 años', '5+ años'],
+    rev: ['Menos de $10k', '$10k–$25k', '$25k–$50k', '$50k–$100k', '$100k+'],
+    use: ['Capital de trabajo', 'Equipo', 'Nómina / inventario', 'Expansión', 'Bienes raíces comerciales', 'Otro']
+  };
+  var ES_GREETING = 'Hola, soy Omni, el asistente aquí. ¿Cuánto capital necesitas?';
+
+  function stepChips(step) {
+    if (!step) return null;
+    if (lang === 'es' && ES_CHIPS[step.key]) return ES_CHIPS[step.key];
+    return step.chips;
+  }
+  function stepPrompt(step) {
+    if (lang === 'es' && step && ES_STEPS[step.key]) return { clip: null, text: ES_STEPS[step.key] };
+    return pickVariant(step);
+  }
+
+  /* ---------- Page-aware context ---------- */
+  function pageContext() {
+    var p = (location.pathname || '/').toLowerCase();
+    var esPage = /^\/es(\/|$)/.test(p) || (document.documentElement.lang || '').toLowerCase().indexOf('es') === 0;
+    var rules = [
+      [/truck|freight|logistic/, 'Trucking or freight funding? Ask me anything.', '¿Financiamiento para camiones? Pregúntame.', 'How does trucking funding work?', '¿Cómo funciona el financiamiento para camiones?'],
+      [/restaurant|food/, 'Restaurant funding questions? Ask me.', '¿Fondos para tu restaurante? Pregúntame.', 'Do you fund restaurants?', '¿Financian restaurantes?'],
+      [/construct|contractor/, 'Contractor funding questions? Ask me.', '¿Fondos para contratistas? Pregúntame.', 'Do you work with contractors?', '¿Trabajan con contratistas?'],
+      [/equipment/, 'Equipment funding questions? Ask me.', '¿Fondos para equipo? Pregúntame.', 'How does equipment financing work?', '¿Cómo funciona el financiamiento de equipo?'],
+      [/payroll/, 'Payroll funding questions? Ask me.', '¿Fondos para nómina? Pregúntame.', 'Can funding help with payroll?', '¿El financiamiento ayuda con la nómina?'],
+      [/invoice/, 'Waiting on unpaid invoices? Ask me.', '¿Esperando facturas sin pagar? Pregúntame.', 'How does invoice factoring work?', '¿Cómo funciona el factoraje de facturas?'],
+      [/bank-decline|declin/, 'Declined by a bank? Ask me about options.', '¿Tu banco te rechazó? Pregúntame.', 'My bank declined me, what now?', 'Tengo mal crédito y mi banco me rechazó'],
+      [/credit-burst|credit/, 'Business credit questions? Ask me.', '¿Preguntas sobre crédito comercial? Pregúntame.', 'How does business credit work?', '¿Cómo funciona el crédito comercial?'],
+      [/cre|real-estate|commercial-real/, 'Commercial property funding? Ask me.', '¿Fondos para propiedad comercial? Pregúntame.', 'How does commercial real estate funding work?', '¿Cómo funciona el financiamiento de bienes raíces comerciales?'],
+      [/seasonal|inventory/, 'Seasonal inventory funding? Ask me.', '¿Fondos para inventario de temporada? Pregúntame.', 'Can I fund seasonal inventory?', '¿Puedo financiar inventario de temporada?'],
+      [/tools|calculator|qualify/, 'Want help with the calculator? Ask me.', '¿Ayuda con la calculadora? Pregúntame.', 'Calculator walkthrough', 'Calculadora'],
+      [/boca-raton/, 'Boca Raton business funding? Ask me.', '¿Fondos para negocios en Boca Raton? Pregúntame.', 'Where is Raven Advance located?', '¿Dónde está Raven Advance?'],
+      [/locations\//, 'Local business funding questions? Ask me.', '¿Fondos para tu negocio local? Pregúntame.', 'Do you serve my state?', '¿Atienden mi estado?']
+    ];
+    for (var i = 0; i < rules.length; i++) {
+      if (rules[i][0].test(p)) return { esPage: esPage, sub: lang === 'es' ? rules[i][2] : rules[i][1], chip: lang === 'es' ? rules[i][4] : rules[i][3], home: false };
+    }
+    var home = p === '/' || p === '/index.html';
+    return { esPage: esPage, sub: home ? '' : (lang === 'es' ? 'Pregúntame sobre financiamiento comercial.' : 'Ask me about business funding.'), chip: '', home: home };
+  }
+
+  /* ---------- Business hours (America/New_York) ---------- */
+  function isBusinessHoursET(d) {
+    try {
+      var parts = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: 'numeric', hour12: false }).formatToParts(d || new Date());
+      var wd = '', hr = 0;
+      parts.forEach(function (x) { if (x.type === 'weekday') wd = x.value; if (x.type === 'hour') hr = parseInt(x.value, 10) % 24; });
+      if (/Sat|Sun/.test(wd)) return false;
+      return hr >= 9 && hr < 18;
+    } catch (e) { return true; }
+  }
+
+  /* ---------- Compliance guard (runs on every outgoing reply) ---------- */
+  var SAFE_BROKER = {
+    en: 'Raven Advance is a commercial financing broker, not a lender. We connect businesses with third-party funding partners.',
+    es: 'Raven Advance es un corredor de financiamiento comercial, no un prestamista. Conectamos negocios con socios financieros externos.'
+  };
+  function complianceGuard(text, userAskedIdentity) {
+    var s = String(text || '');
+    var flags = [];
+    if (/foundation\s+funding/i.test(s)) { s = s.replace(/foundation\s+funding/ig, 'Raven Advance'); flags.push('ff'); }
+    /* Self-lender claims (allow "not a lender" / "no somos prestamistas") */
+    var lenderClaim = /\b(we(?:'re| are)|raven advance is|somos|raven advance es)\s+(?:a\s+|un\s+)?(?:direct\s+)?(?:lender|prestamistas?)\b/i;
+    var m = s.match(lenderClaim);
+    if (m && !/\b(not|never|no)\b[^.]{0,20}$/i.test(s.slice(Math.max(0, m.index - 24), m.index))) {
+      s = SAFE_BROKER[lang] || SAFE_BROKER.en; flags.push('lender');
+    }
+    if (/\b(guarantee[sd]?\s+(?:approval|funding)|(?:approval|funding)\s+(?:is\s+)?guaranteed|you(?:'ll| will)\s+(?:be\s+)?(?:approved|get approved)|pre-?approved|aprobaci[oó]n garantizada|garantiza(?:mos|do) la aprobaci[oó]n)\b/i.test(s)) {
+      s = s.replace(/[^.!?]*\b(guarantee[sd]?\s+(?:approval|funding)|(?:approval|funding)\s+(?:is\s+)?guaranteed|you(?:'ll| will)\s+(?:be\s+)?(?:approved|get approved)|pre-?approved|aprobaci[oó]n garantizada|garantiza(?:mos|do) la aprobaci[oó]n)[^.!?]*[.!?]?/ig, lang === 'es' ? 'La aprobación depende de la evaluación de los socios financieros externos. ' : 'Approval depends on underwriting by third-party funding partners. ');
+      flags.push('guarantee');
+    }
+    /* Invented numeric rates / APRs / factor rates (0% intro business credit is allowed conceptually) */
+    var rateRe = /\b(?!0\s*%)\d+(?:\.\d+)?\s*%|\bAPR\s*(?:of|from|starting)?\s*\d|\bfactor(?:\s+rate)?\s*(?:of|from|starting at)\s*1\.\d+/i;
+    if (rateRe.test(s)) {
+      s = s.replace(/[^.!?]*(\b(?!0\s*%)\d+(?:\.\d+)?\s*%|\bAPR\s*(?:of|from|starting)?\s*\d|\bfactor(?:\s+rate)?\s*(?:of|from|starting at)\s*1\.\d+)[^.!?]*[.!?]?/ig, lang === 'es' ? 'Los términos y costos varían según el socio financiero externo y tu perfil. ' : 'Terms and costs vary by third-party funding partner and your business profile. ');
+      flags.push('rate');
+    }
+    if (!userAskedIdentity) {
+      var before = s;
+      s = s.replace(/\b(?:hi,?\s*|hey,?\s*)?(?:i'?m|i am)\s+(?:an?\s+)?(?:ai|artificial intelligence|bot|robot|virtual assistant)\b[^.!?]*[.!?]?/ig, '');
+      s = s.replace(/\b(?:soy|somos)\s+(?:un\s+|una\s+)?(?:asistente de\s+)?(?:inteligencia artificial|ia|bot|robot)\b[^.!?]*[.!?]?/ig, '');
+      s = s.replace(/\bas an ai\b[^.!?]*[,.!?]?\s*/ig, '');
+      if (s !== before) flags.push('ai');
+      s = s.replace(/\s{2,}/g, ' ').trim();
+      if (!s) s = before;
+    }
+    if (flags.length) gaEvent('omni_compliance_block', { flags: flags.join(',') });
+    return s;
+  }
+  function askedIdentity(q) {
+    return /\b(real person|human|a bot|are you (?:an? )?(?:ai|robot)|artificial intelligence|talking to max|persona real|eres (?:un )?(?:bot|robot)|inteligencia artificial|un humano)\b/i.test(String(q || ''));
+  }
+
+  /* ---------- Analytics (PII-free) ---------- */
+  function gaOmni(name, params) {
+    var safe = {};
+    Object.keys(params || {}).forEach(function (k) {
+      var v = params[k];
+      if (typeof v === 'number' || typeof v === 'boolean') safe[k] = v;
+      else if (typeof v === 'string') safe[k] = v.slice(0, 60);
+    });
+    safe.lang = lang;
+    gaEvent(name, safe);
+  }
+
+  /* ---------- Persistence ---------- */
+  function saveState() {
+    var snap = {
+      v: V2, started: started, ended: ended, stepIndex: stepIndex, data: data, lang: lang,
+      transcript: transcript.slice(-60), questions: questionsAsked.slice(-30), quiz: quiz, ts: Date.now()
+    };
+    try { sessionStorage.setItem(LS_STATE, JSON.stringify(snap)); } catch (e) {}
+    try { localStorage.setItem(LS_STATE, JSON.stringify(snap)); } catch (e) {}
+  }
+  function loadState() {
+    var raw = null;
+    try { raw = sessionStorage.getItem(LS_STATE) || localStorage.getItem(LS_STATE); } catch (e) {}
+    if (!raw) return null;
+    try {
+      var s = JSON.parse(raw);
+      if (!s || s.v !== V2) return null;
+      if (Date.now() - (s.ts || 0) > 7 * 86400000) return null;
+      return s;
+    } catch (e) { return null; }
+  }
+  function clearState() {
+    try { sessionStorage.removeItem(LS_STATE); } catch (e) {}
+    try { localStorage.removeItem(LS_STATE); } catch (e) {}
+  }
+
+  /* ---------- Knowledge library (lazy) ---------- */
+  function loadKnowledge() {
+    if (kbRetriever) return Promise.resolve(kbRetriever);
+    if (kbLoading) return kbLoading;
+    kbLoading = new Promise(function (resolve) {
+      function build() {
+        fetch('/assets/library.json?v=' + V2).then(function (r) { return r.json(); }).then(function (lib) {
+          if (window.RavenKnowledge && window.RavenKnowledge.createRetriever) {
+            kbRetriever = window.RavenKnowledge.createRetriever(lib);
+            kbRetriever.total = (lib.entries || []).length;
+          }
+          resolve(kbRetriever);
+        }).catch(function () { resolve(null); });
+      }
+      if (window.RavenKnowledge) { build(); return; }
+      var sc = document.createElement('script');
+      sc.src = '/assets/retrieval.js?v=' + V2;
+      sc.async = true;
+      sc.onload = build;
+      sc.onerror = function () { resolve(null); };
+      document.head.appendChild(sc);
+    });
+    return kbLoading;
+  }
+
+  function detectSpanish(text) {
+    var s = String(text || '');
+    if (/[¿¡áéíóúñ]/i.test(s)) return true;
+    return /\b(hola|gracias|necesito|negocio|financiamiento|documentos|prestamistas?|cr[eé]dito|cu[aá]nto|c[oó]mo|qu[eé]|quiero|tengo|hablan|espa[nñ]ol|buenos d[ií]as|buenas)\b/i.test(s);
+  }
+  function isSpanishEntry(e) { return !!e && (e.topic === 'spanish_core' || /^es-/.test(e.id || '') || e.id === 'meta-spanish-greeting'); }
+
+  function queryKnowledge(text) {
+    return loadKnowledge().then(function (r) {
+      if (!r) return null;
+      var res = r.match(text, 8);
+      var entry = res.entry;
+      if (lang === 'es' && (!entry || !isSpanishEntry(entry))) {
+        var top = res.topMatches || [];
+        for (var i = 0; i < top.length; i++) {
+          if (isSpanishEntry(top[i].entry) && top[i].score >= Math.max(0.24, (res.score || 0) * 0.6)) { entry = top[i].entry; break; }
+        }
+      }
+      if (lang === 'en' && entry && isSpanishEntry(entry)) {
+        var tops = res.topMatches || [];
+        for (var j = 0; j < tops.length; j++) {
+          if (!isSpanishEntry(tops[j].entry) && tops[j].score >= 0.5) { entry = tops[j].entry; break; }
+        }
+      }
+      return { matched: !!entry && res.matched, entry: res.matched ? entry : null, score: res.score, fallback: res.fallbackAnswer };
+    });
+  }
+
+  /* ---------- Language ---------- */
+  function setLang(next, source) {
+    next = next === 'es' ? 'es' : 'en';
+    if (next === lang) { refreshLangUi(); return; }
+    lang = next;
+    try { localStorage.setItem(LS_LANG, lang); } catch (e) {}
+    refreshLangUi();
+    gaOmni('omni_language_switch', { source: source || 'toggle' });
+    if (started && !ended && !flow && stepIndex < STEPS.length) {
+      var st = STEPS[stepIndex];
+      if (st && st.key !== 'consent') {
+        var pr = stepPrompt(st);
+        addBotMessage(pr.text, pr.clip, false);
+        renderChips(stepChips(st));
+      }
+    }
+    saveState();
+  }
+  function refreshLangUi() {
+    Object.keys(langBtns).forEach(function (k) {
+      langBtns[k].setAttribute('aria-pressed', k === lang ? 'true' : 'false');
+      langBtns[k].classList.toggle('rc-on', k === lang);
+    });
+    if (input) input.placeholder = t('placeholder');
+    if (toolbar) {
+      toolbar.querySelectorAll('[data-k]').forEach(function (b) { b.textContent = t(b.getAttribute('data-k')); });
+    }
+    var lab = waveStage && waveStage.querySelector('.rc-wave-ai-label');
+    if (lab) lab.textContent = t('aiLabel');
+    if (speedBtn) speedBtn.setAttribute('aria-label', t('speedLabel'));
+    setStageStatus(stageMode);
+    updatePageChip();
+  }
+
+  function updatePageChip() {
+    if (!pageChipEl) return;
+    var pc = pageContext();
+    pageChipEl.innerHTML = '';
+    if (pc.sub) pageChipEl.appendChild(el('span', 'rc-page-sub', esc(pc.sub)));
+    if (pc.chip && !pc.home) {
+      var b = el('button', 'rc-chip rc-page-chip', esc(pc.chip));
+      b.type = 'button';
+      b.addEventListener('click', function () {
+        if (pc.chip === 'Calculator walkthrough' || pc.chip === 'Calculadora') startCalc();
+        else handleUserInput(pc.chip);
+      });
+      pageChipEl.appendChild(b);
+    }
+    pageChipEl.style.display = (pc.sub || pc.chip) ? '' : 'none';
+  }
+
+  /* ---------- Transcript helpers ---------- */
+  function record(role, text) {
+    transcript.push({ r: role, t: String(text || '') });
+    if (transcript.length > 80) transcript = transcript.slice(-80);
+  }
+  function setCaption(text) {
+    if (captionEl) captionEl.textContent = text || '';
+  }
+
+  /* ---------- Flows: quiz, calculator, book, checklist ---------- */
+  function actionChips(extra) {
+    var list = [];
+    (extra || []).forEach(function (x) { list.push(x); });
+    return list;
+  }
+
+  function renderActionRow() { /* toolbar is static */ }
+
+  function startQuiz() {
+    flow = 'quiz'; flowData = { qi: 0 }; quiz = {};
+    gaOmni('omni_quiz_start', {});
+    addBotMessage(t('quizIntro'), null, false);
+    askQuiz();
+  }
+  function askQuiz() {
+    var i = flowData.qi;
+    var keys = ['amount', 'rev', 'time', 'use'];
+    var prompts = [t('qAmount'), t('qRev'), t('qTime'), t('qUse')];
+    var k = keys[i];
+    var chips;
+    if (k === 'amount') chips = lang === 'es' ? ['$25k–$50k', '$50k–$150k', '$150k+'] : ['$25k–$50k', '$50k–$150k', '$150k+'];
+    else chips = stepChips(STEPS.filter(function (s) { return s.key === (k === 'rev' ? 'rev' : k === 'time' ? 'time' : 'use'); })[0]);
+    addBotMessage(prompts[i], null, false);
+    renderChips(chips);
+  }
+  function handleQuiz(text) {
+    var keys = ['amount', 'rev', 'time', 'use'];
+    var k = keys[flowData.qi];
+    quiz[k] = text;
+    if (!data[k]) data[k] = text;
+    flowData.qi++;
+    if (flowData.qi < 4) { askQuiz(); saveState(); return; }
+    flow = null;
+    gaOmni('omni_quiz_complete', {});
+    var opts = suggestOptions(quiz);
+    addSummaryCard(t('quizDone'), [
+      (lang === 'es' ? 'Capital: ' : 'Capital: ') + quiz.amount,
+      (lang === 'es' ? 'Ingreso mensual: ' : 'Monthly revenue: ') + quiz.rev,
+      (lang === 'es' ? 'Tiempo en negocio: ' : 'Time in business: ') + quiz.time,
+      (lang === 'es' ? 'Uso de fondos: ' : 'Use of funds: ') + quiz.use,
+      t('discuss') + ': ' + opts.join(', ')
+    ], t('disclaimer'));
+    renderChips([t('book'), t('cont'), t('checklist')]);
+    saveState();
+  }
+  function suggestOptions(q) {
+    var use = String(q.use || '').toLowerCase();
+    var time = String(q.time || '').toLowerCase();
+    var es = lang === 'es';
+    var out = [];
+    if (/equip/.test(use)) out.push(es ? 'financiamiento de equipo' : 'equipment financing');
+    if (/real estate|bienes|property/.test(use)) out.push(es ? 'bienes raíces comerciales' : 'commercial real estate options');
+    if (/payroll|n[oó]mina|invent/.test(use)) out.push(es ? 'capital de trabajo o factoraje' : 'working capital or invoice-based options');
+    if (/expansion|expansi/.test(use)) out.push(es ? 'capital de trabajo o línea de crédito' : 'working capital or a business line of credit');
+    if (!out.length) out.push(es ? 'capital de trabajo' : 'working capital');
+    if (/under 6|menos de 6|6–12|6-12/.test(time)) out.push(es ? 'opciones para negocios nuevos (según perfil)' : 'newer-business options (depending on profile)');
+    else out.push(es ? 'línea de crédito comercial' : 'a business line of credit');
+    return out;
+  }
+
+  function startCalc() {
+    flow = 'calc'; calc = {};
+    gaOmni('omni_calc_start', {});
+    addBotMessage(t('calcIntro'), null, false);
+    renderChips(['$25k–$50k', '$50k–$150k', '$150k+']);
+  }
+  function parseMoney(s) {
+    var m = String(s || '').toLowerCase().replace(/,/g, '').match(/(\d+(?:\.\d+)?)\s*(k|mil|m)?/);
+    if (!m) return null;
+    var n = parseFloat(m[1]);
+    if (m[2] === 'k' || m[2] === 'mil') n *= 1000;
+    if (m[2] === 'm') n *= 1000000;
+    return n;
+  }
+  function handleCalc(text) {
+    if (!calc.amountText) {
+      calc.amountText = text;
+      var nums = String(text).match(/\d[\d,.]*\s*(?:k|mil|m)?/gi) || [];
+      var vals = nums.map(parseMoney).filter(function (x) { return x; });
+      calc.low = vals.length ? Math.min.apply(null, vals) : null;
+      calc.high = vals.length > 1 ? Math.max.apply(null, vals) : calc.low;
+      if (/\+/.test(text) && calc.low) calc.high = null;
+      if (!data.amount) data.amount = text;
+      addBotMessage(t('calcMonths'), null, false);
+      renderChips(t('months'));
+      return;
+    }
+    var mm = String(text).match(/\d+/);
+    calc.months = mm ? parseInt(mm[0], 10) : null;
+    flow = null;
+    var lines = [(lang === 'es' ? 'Monto indicado: ' : 'Amount you mentioned: ') + calc.amountText, (lang === 'es' ? 'Periodo: ' : 'Period: ') + text];
+    if (calc.low && calc.months) {
+      var perLo = Math.round(calc.low / calc.months), perHi = calc.high ? Math.round(calc.high / calc.months) : null;
+      var fmt = function (n) { return '$' + n.toLocaleString('en-US'); };
+      lines.push(t('runway') + ' ' + fmt(perLo) + (perHi && perHi !== perLo ? '–' + fmt(perHi) : '') + (lang === 'es' ? ' por mes.' : ' per month.'));
+    }
+    lines.push(t('discuss') + ': ' + (lang === 'es' ? 'capital de trabajo, línea de crédito o financiamiento de equipo, según el uso.' : 'working capital, a line of credit, or equipment financing, depending on use.'));
+    addSummaryCard(t('calcDone'), lines, t('disclaimer'));
+    gaOmni('omni_calc_complete', {});
+    renderChips([t('book'), t('cont'), t('quiz')]);
+    saveState();
+  }
+
+  function addSummaryCard(title, lines, fine) {
+    var safeTitle = complianceGuard(title, false);
+    record('bot', safeTitle + ' ' + lines.join(' | '));
+    var row = el('div', 'rc-row rc-bot');
+    row.appendChild(el('div', 'rc-mini', BIRD_SVG));
+    var card = el('div', 'rc-summary rc-v2-card');
+    card.appendChild(el('b', '', esc(safeTitle)));
+    var ul = el('ul', 'rc-v2-list');
+    lines.forEach(function (l) { ul.appendChild(el('li', '', esc(complianceGuard(l, false)))); });
+    card.appendChild(ul);
+    if (fine) card.appendChild(el('p', 'rc-consent-fine', esc(fine)));
+    row.appendChild(card);
+    msgs.appendChild(row);
+    setCaption(safeTitle);
+    scrollDown();
+  }
+
+  function startBook() {
+    flow = 'book'; flowData = { step: data.name ? (data.phone ? 'when' : 'phone') : 'name' };
+    leadKind = 'book';
+    gaOmni('omni_book_call', { hours: isBusinessHoursET() ? 'live' : 'after' });
+    var hrs = isBusinessHoursET();
+    addNotice(hrs
+      ? (lang === 'es' ? 'Estamos disponibles ahora (lun–vie, 9 AM–6 PM ET). También puedes llamar al ' : 'We’re available now (Mon–Fri, 9 AM–6 PM ET). You can also call ') + PHONE_DISPLAY + '.'
+      : (lang === 'es' ? 'Ahora estamos fuera de horario. Deja tus datos y un especialista te contactará la próxima mañana hábil.' : 'We’re after hours right now. Leave your details and a specialist will follow up the next business morning.'));
+    addCallLink();
+    bookAsk();
+  }
+  function addCallLink() {
+    var row = el('div', 'rc-row rc-bot');
+    var a = el('a', 'rc-cta rc-cta-outline rc-v2-call', esc(t('callNow') + PHONE_DISPLAY));
+    a.href = PHONE_TEL;
+    row.appendChild(a);
+    msgs.appendChild(row);
+    scrollDown();
+  }
+  function bookAsk() {
+    var s = flowData.step;
+    if (s === 'name') { addBotMessage(t('bookIntro'), null, false); renderChips(null); }
+    else if (s === 'phone') { addBotMessage(t('bookPhone'), null, false); renderChips(null); }
+    else if (s === 'when') { addBotMessage(t('bookWhen'), null, false); renderChips(t('times')); }
+    else if (s === 'consent') { renderLeadConsent('book'); }
+  }
+  function handleBook(text) {
+    var s = flowData.step;
+    if (s === 'name') { data.name = text; flowData.step = 'phone'; }
+    else if (s === 'phone') {
+      if (text.replace(/\D/g, '').length < 7) { addBotMessage(t('badPhone'), null, false); return; }
+      data.phone = text; flowData.step = 'when';
+    } else if (s === 'when') { data.callback = text; flowData.step = 'consent'; }
+    else if (s === 'consent') {
+      if (/^(yes|s[ií]|yeah|ok|okay|claro)\b/i.test(text)) { if (consentCheckbox) consentCheckbox.checked = true; submitLeadForm('book'); }
+      return;
+    }
+    bookAsk();
+  }
+
+  function startChecklist() {
+    flow = 'checklist'; leadKind = 'checklist';
+    gaOmni('omni_checklist_offer', {});
+    addBotMessage(t('checkIntro'), null, false);
+    var row = el('div', 'rc-row rc-bot');
+    var a = el('a', 'rc-cta rc-cta-secondary', esc(t('download')));
+    a.href = CHECKLIST_URL; a.target = '_blank'; a.rel = 'noopener';
+    row.appendChild(a);
+    msgs.appendChild(row);
+    scrollDown();
+    renderChips([t('cont'), t('book')]);
+  }
+  function handleChecklist(text) {
+    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text)) {
+      data.email = text;
+      flow = null;
+      renderLeadConsent('checklist');
+      return false;
+    }
+    return true; /* not an email: let normal handling continue */
+  }
+
+  /* Lead consent card for book/checklist (separate from intake consent) */
+  function renderLeadConsent(kind) {
+    renderChips(null);
+    var row = el('div', 'rc-row rc-bot');
+    row.appendChild(el('div', 'rc-mini', BIRD_SVG));
+    var card = el('div', 'rc-consent-card');
+    var lbl = el('label', 'rc-consent-label');
+    consentCheckbox = document.createElement('input');
+    consentCheckbox.type = 'checkbox';
+    consentCheckbox.checked = false;
+    consentCheckbox.id = 'rc-consent-chk';
+    lbl.appendChild(consentCheckbox);
+    lbl.appendChild(document.createTextNode(kind === 'book' ? t('consentBook') : t('consentCheck')));
+    card.appendChild(lbl);
+    card.appendChild(el('p', 'rc-consent-fine', lang === 'es'
+      ? 'Raven Advance es un corredor de financiamiento comercial, no un prestamista. El consentimiento no es condición para financiamiento. Ver <a href="/privacy">Privacidad</a>.'
+      : 'Raven Advance is a commercial financing broker, not a lender. Consent is not a condition of funding. See <a href="/privacy">Privacy Policy</a>.'));
+    var tsSlot = el('div', 'rc-ts-slot');
+    card.appendChild(tsSlot);
+    consentErr = el('div', 'rc-consent-err');
+    card.appendChild(consentErr);
+    var btns = el('div', 'rc-consent-btns');
+    consentSubmitBtn = el('button', 'rc-cta rc-cta-primary', t('submit'));
+    consentSubmitBtn.type = 'button';
+    consentSubmitBtn.addEventListener('click', function () { submitLeadForm(kind); });
+    btns.appendChild(consentSubmitBtn);
+    card.appendChild(btns);
+    row.appendChild(card);
+    msgs.appendChild(row);
+    scrollDown();
+    loadTurnstile(tsSlot, function () {});
+  }
+
+  function buildLeadSummary() {
+    var lines = [
+      'Omni website assistant summary',
+      'Request type: ' + leadKind,
+      'Funding amount: ' + (data.amount || 'Not provided'),
+      'Business type: ' + (data.biz || 'Not provided'),
+      'Time in business: ' + (data.time || 'Not provided'),
+      'Avg monthly revenue: ' + (data.rev || 'Not provided'),
+      'Use of funds: ' + (data.use || 'Not provided')
+    ];
+    if (data.callback) lines.push('Callback preference: ' + data.callback);
+    if (quiz && quiz.amount) lines.push('Quiz: ' + [quiz.amount, quiz.rev, quiz.time, quiz.use].join(' / '));
+    if (questionsAsked.length) lines.push('Questions asked: ' + questionsAsked.slice(-8).join(' | '));
+    lines.push('Page: ' + location.href.split('#')[0]);
+    lines.push('Language: ' + lang);
+    lines.push('Submitted: ' + (isBusinessHoursET() ? 'during business hours' : 'after hours'));
+    return lines.join(' | ');
+  }
+
+  function contactFallbackUrl() {
+    var qs = new URLSearchParams({
+      name: data.name || '', business: data.biz || '', phone: data.phone || '', email: data.email || '',
+      need: mapNeed(data.use), message: buildLeadSummary()
+    });
+    return '/contact?' + qs.toString();
+  }
+
+  function leadDone(method, kind) {
+    gaOmni('omni_lead_submit', { method: method, kind: kind || leadKind });
+    var live = isBusinessHoursET();
+    if (method === 'api') addBotMessage(live ? t('sentLive') : t('sentAfter'), null, false);
+    else {
+      addBotMessage(t('handoff'), null, false);
+      var row = el('div', 'rc-row rc-bot');
+      var a = el('a', 'rc-cta rc-cta-primary', lang === 'es' ? 'Completar formulario prellenado' : 'Complete pre-filled contact form');
+      a.href = contactFallbackUrl();
+      row.appendChild(a);
+      msgs.appendChild(row);
+    }
+    if (kind === 'checklist') {
+      var r2 = el('div', 'rc-row rc-bot');
+      var d = el('a', 'rc-cta rc-cta-secondary', esc(t('download')));
+      d.href = CHECKLIST_URL; d.target = '_blank'; d.rel = 'noopener';
+      r2.appendChild(d); msgs.appendChild(r2);
+    }
+    flow = null;
+    renderChips([t('cont')]);
+    scrollDown();
+    saveState();
+  }
+
+  function submitLeadForm(kind) {
+    if (!consentCheckbox || !consentCheckbox.checked) {
+      if (consentErr) { consentErr.textContent = t('needConsent'); consentErr.classList.add('rc-show'); }
+      return;
+    }
+    if (consentErr) consentErr.classList.remove('rc-show');
+    var token = tsToken;
+    if (!token && window.turnstile && tsWidgetId !== null) { try { token = window.turnstile.getResponse(tsWidgetId) || ''; } catch (e) {} }
+    if (!token) { leadDone('handoff', kind); return; }
+    if (consentSubmitBtn) { consentSubmitBtn.disabled = true; consentSubmitBtn.textContent = '…'; }
+    var payload = {
+      name: data.name || (kind === 'checklist' ? 'Checklist request' : ''),
+      business: data.biz || '', phone: data.phone || '', email: data.email || '',
+      need: mapNeed(data.use), message: buildLeadSummary(),
+      monthlyRevenue: mapMonthlyRevenue(data.rev), timeInBusiness: mapTimeInBusiness(data.time),
+      consent: true, sms_opt_in: kind !== 'checklist', sms_consent_version: 'ravenadv-receptionist-2026-12-26',
+      page_path: location.pathname, source: 'ravenadv.biz Omni assistant (' + kind + ')', turnstile_token: token
+    };
+    fetch(LEAD_ENDPOINT, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
+      .then(function (res) { if (!res.ok) throw new Error('status'); leadDone('api', kind); })
+      .catch(function () { leadDone('handoff', kind); });
+  }
+
+  /* ---------- Knowledge answer rendering ---------- */
+  function answerFromKnowledge(text) {
+    var asked = askedIdentity(text);
+    questionsAsked.push(text.slice(0, 120));
+    setStageStatus('thinking');
+    return queryKnowledge(text).then(function (res) {
+      var ans, follow = '', id = null;
+      if (res && res.matched && res.entry) {
+        ans = res.entry.answer; follow = res.entry.followUp || ''; id = res.entry.id;
+        gaOmni('omni_kb_match', { entry: id, score: res.score });
+      } else {
+        ans = lang === 'es'
+          ? 'No estoy seguro de ese detalle, así que te conecto con un especialista: llama al (202) 517-8731 o escribe a sales@ravenadv.org.'
+          : 'I’m not sure on that exact detail, so a specialist can give you a straight answer: call (202) 517-8731 or email sales@ravenadv.org.';
+        gaOmni('omni_kb_miss', {});
+      }
+      ans = complianceGuard(ans, asked);
+      addBotMessage(ans, null, false);
+      if (follow) {
+        follow = complianceGuard(follow, false);
+        addNotice(follow);
+        record('bot', follow);
+      }
+      var chips = [];
+      if (follow && follow.length <= 70) chips.push(follow);
+      t('followups').forEach(function (f) { if (chips.indexOf(f) < 0) chips.push(f); });
+      if (!ended && stepIndex < STEPS.length) chips.push(t('cont'));
+      renderChips(chips.slice(0, 5));
+      if (!isSpeakingNow) setStageStatus(listening ? 'listening' : 'idle');
+      saveState();
+      return true;
+    });
+  }
+
+  function isQuestionLike(text) {
+    var s = String(text || '').trim();
+    if (/[?¿]/.test(s)) return true;
+    if (/^(what|how|why|when|where|who|which|can|could|do|does|did|is|are|will|would|should|tell me|explain|qué|que|cómo|como|cuánto|cuanto|cuál|cual|dónde|donde|quién|quien|puedo|pueden|tienen|son|es)\b/i.test(s)) return true;
+    if (s.split(/\s+/).length >= 5 && /\b(funding|fund|loan|capital|credit|document|qualify|lender|broker|financiamiento|documentos|requisitos)\b/i.test(s)) return true;
+    return false;
+  }
+  function isChipAnswer(text) {
+    var st = STEPS[stepIndex];
+    if (!st) return false;
+    var all = (st.chips || []).concat(ES_CHIPS[st.key] || []);
+    return all.some(function (c) { return c.toLowerCase() === String(text).toLowerCase(); });
+  }
+  function isActionLabel(text) {
+    var s = String(text).toLowerCase();
+    var all = [T.en, T.es];
+    for (var i = 0; i < all.length; i++) {
+      var o = all[i];
+      if (s === o.quiz.toLowerCase()) return 'quiz';
+      if (s === o.calc.toLowerCase()) return 'calc';
+      if (s === o.book.toLowerCase()) return 'book';
+      if (s === o.checklist.toLowerCase()) return 'checklist';
+      if (s === o.cont.toLowerCase()) return 'cont';
+    }
+    if (/^(book a call|schedule a call|talk to a specialist|agendar llamada|hablar con un especialista)$/i.test(s)) return 'book';
+    return null;
+  }
+
+  function continueIntake() {
+    flow = null;
+    if (ended) { renderChips([t('book'), t('checklist')]); return; }
+    var st = STEPS[stepIndex];
+    if (!st) return;
+    if (st.key === 'consent') { renderConsentStep(); return; }
+    var pr = stepPrompt(st);
+    addBotMessage(pr.text, pr.clip, false);
+    renderChips(stepChips(st));
+  }
+
+  /* ---------- Exit intent ---------- */
+  function setupExitIntent() {
+    if (!window.matchMedia || !window.matchMedia('(pointer: fine)').matches) return;
+    document.addEventListener('mouseout', function (e) {
+      if (e.relatedTarget || e.clientY > 4) return;
+      try { if (sessionStorage.getItem(SS_EXIT) === '1' || sessionStorage.getItem(SESSION_DISMISSED_KEY) === '1') return; } catch (x) {}
+      if (panel.classList.contains('rc-open') || started) return;
+      if (isExcludedPath()) return;
+      try { sessionStorage.setItem(SS_EXIT, '1'); } catch (x) {}
+      showExitNudge();
+    });
+  }
+  function showExitNudge() {
+    if (exitNudge) return;
+    exitNudge = el('div', 'rc-exit');
+    exitNudge.setAttribute('role', 'dialog');
+    exitNudge.setAttribute('aria-label', t('exit'));
+    exitNudge.appendChild(el('p', '', esc(t('exit'))));
+    var yes = el('button', 'rc-cta rc-cta-primary', esc(t('exitYes')));
+    yes.type = 'button';
+    yes.addEventListener('click', function () {
+      hideExitNudge();
+      openPanel('exit');
+      startChecklist();
+    });
+    var no = el('button', 'rc-head-btn rc-exit-close', '&times;');
+    no.type = 'button';
+    no.setAttribute('aria-label', 'Dismiss');
+    no.addEventListener('click', hideExitNudge);
+    exitNudge.appendChild(yes);
+    exitNudge.appendChild(no);
+    document.body.appendChild(exitNudge);
+    gaOmni('omni_exit_nudge', {});
+  }
+  function hideExitNudge() { if (exitNudge) { exitNudge.remove(); exitNudge = null; } }
+
+  /* ---------- Preload greeting ---------- */
+  function preloadGreeting() {
+    if (greetingPreloaded) return;
+    greetingPreloaded = true;
+    try {
+      var l = document.createElement('link');
+      l.rel = 'preload'; l.as = 'audio'; l.href = VOICE_BASE + 'greeting.mp3' + ASSET_V;
+      document.head.appendChild(l);
+    } catch (e) {}
+    loadKnowledge();
+  }
+
+
+  /* ---------- Warm companion + per-person memory (Max, Dec 26 5:08 PM ET) ---------- */
+  var LS_PROFILE = 'rcOmniProfile_v2';
+  var profile = { firstName: '', businessType: '', amount: '', city: '', topics: [], visits: 0 };
+
+  function loadProfile() {
+    try {
+      var raw = localStorage.getItem(LS_PROFILE);
+      if (raw) { var p = JSON.parse(raw); if (p && typeof p === 'object') profile = Object.assign(profile, p); }
+    } catch (e) {}
+  }
+  function saveProfile() {
+    try { localStorage.setItem(LS_PROFILE, JSON.stringify(profile)); } catch (e) {}
+  }
+  function pageCity() {
+    var m = (location.pathname || '').toLowerCase().match(/\/locations\/([a-z-]+)-business-funding/);
+    if (!m) return '';
+    var STATES = ['alabama','alaska','arizona','arkansas','california','colorado','connecticut','delaware','florida','georgia','hawaii','idaho','illinois','indiana','iowa','kansas','kentucky','louisiana','maine','maryland','massachusetts','michigan','minnesota','mississippi','missouri','montana','nebraska','nevada','ohio','oklahoma','oregon','pennsylvania','tennessee','texas','utah','vermont','virginia','washington','wisconsin','wyoming'];
+    var parts = m[1].split('-');
+    if (parts.length > 1 && STATES.indexOf(parts[parts.length - 1]) >= 0) parts = parts.slice(0, -1);
+    return parts.map(function (w) { return w.charAt(0).toUpperCase() + w.slice(1); }).join(' ');
+  }
+  function cleanFirstName(full) {
+    var s = String(full || '').trim().split(/\s+/)[0] || '';
+    s = s.replace(/[^\p{L}'-]/gu, '');
+    if (!s || s.length > 20 || /^(test|checklist)$/i.test(s)) return '';
+    return s.charAt(0).toUpperCase() + s.slice(1);
+  }
+  function syncProfile() {
+    if (data.name) { var fn = cleanFirstName(data.name); if (fn) profile.firstName = fn; }
+    if (data.biz) profile.businessType = String(data.biz).slice(0, 60);
+    if (data.amount) profile.amount = String(data.amount).slice(0, 40);
+    var c = pageCity(); if (c) profile.city = c;
+    profile.topics = questionsAsked.slice(-6);
+    saveProfile();
+  }
+  function firstName() { return profile.firstName || cleanFirstName(data.name); }
+
+  function warmAck(stepKey, answer) {
+    var n = firstName();
+    var es = lang === 'es';
+    var a = String(answer || '').trim();
+    var short = a.length <= 40 ? a : '';
+    var name = n ? ', ' + n : '';
+    switch (stepKey) {
+      case 'amount':
+        return es ? ('Perfecto' + name + (short ? ', ' + short : '') + '. Gracias por contarme.') : ('Got it' + name + (short ? ', around ' + short : '') + '. Thanks for telling me.');
+      case 'biz':
+        return es ? ('Me encanta' + name + '. Gracias por compartirlo.') : ('Love it' + name + '. Thanks for sharing that.');
+      case 'time':
+        return es ? ('Entendido' + name + ', gracias.') : ('Makes sense' + name + ', thanks.');
+      case 'rev':
+        return es ? ('Gracias' + name + ', eso ayuda mucho.') : ('Thanks' + name + ', that helps a lot.');
+      case 'use':
+        return es ? ('Perfecto' + name + '.') : ('Perfect' + name + '.');
+      case 'name':
+        return n ? (es ? ('Mucho gusto, ' + n + '.') : ('Nice to meet you, ' + n + '.')) : '';
+      case 'phone':
+        return es ? ('Gracias' + name + '.') : ('Thanks' + name + '.');
+      case 'email':
+        return es ? ('Perfecto' + name + '.') : ('Great' + name + '.');
+      default:
+        return '';
+    }
+  }
+
+  function returningGreeting() {
+    var n = profile.firstName;
+    if (!n) return '';
+    var es = lang === 'es';
+    var bits = [];
+    if (profile.amount) bits.push((es ? 'unos ' : 'around ') + profile.amount);
+    if (profile.businessType) bits.push((es ? 'para tu negocio de ' : 'for your ') + profile.businessType + (es ? '' : ' business'));
+    var s = es ? ('¡Hola de nuevo, ' + n + '!') : ('Welcome back, ' + n + '!');
+    if (bits.length) s += es ? (' La última vez hablamos de ' + bits.join(' ') + '.') : (' Last time we talked about ' + bits.join(' ') + '.');
+    s += es ? ' Sigamos donde lo dejamos.' : ' Let’s pick up where we left off.';
+    return s;
   }
 
   function build() {
@@ -1482,6 +2457,10 @@
     gBody.appendChild(gActs);
     greetCard.appendChild(gBody);
     document.body.appendChild(greetCard);
+    ['pointerenter', 'focus', 'touchstart'].forEach(function (ev) {
+      launcher.addEventListener(ev, preloadGreeting, { passive: true });
+      greetCard.addEventListener(ev, preloadGreeting, { passive: true });
+    });
 
     /* Main dialog panel */
     panel = el('section', 'rc-panel');
@@ -1499,12 +2478,41 @@
     speakerBtn.setAttribute('aria-label', 'Mute or unmute voice');
     speakerBtn.setAttribute('aria-pressed', 'false');    speakerBtn.title = 'Unmute voice';
     speakerBtn.innerHTML = SPEAKER_OFF_SVG;
-    speakerBtn.addEventListener('click', function () { setSpeaker(!speakOn); });
+    speakerBtn.addEventListener('click', function () {
+      setSpeaker(!speakOn);
+      try { localStorage.setItem(LS_MUTE, speakOn ? '0' : '1'); } catch (e) {}
+      gaOmni('omni_mute_toggle', { muted: !speakOn });
+    });
+
+    var langWrap = el('div', 'rc-lang');
+    langWrap.setAttribute('role', 'group');
+    langWrap.setAttribute('aria-label', 'Language / Idioma');
+    ['en', 'es'].forEach(function (k) {
+      var b = el('button', 'rc-lang-btn', k.toUpperCase());
+      b.type = 'button';
+      b.setAttribute('aria-pressed', 'false');
+      b.setAttribute('aria-label', k === 'en' ? 'English' : 'Español');
+      b.addEventListener('click', function () { stopSpeaking(); setLang(k, 'toggle'); });
+      langBtns[k] = b;
+      langWrap.appendChild(b);
+    });
+
+    speedBtn = el('button', 'rc-head-btn rc-speed', '1x');
+    speedBtn.type = 'button';
+    speedBtn.title = 'Playback speed';
+    speedBtn.addEventListener('click', function () {
+      var i = SPEEDS.indexOf(speed);
+      speed = SPEEDS[(i + 1) % SPEEDS.length];
+      speedBtn.textContent = speed + 'x';
+      if (playbackEl) { try { playbackEl.playbackRate = speed; } catch (e) {} }
+      try { localStorage.setItem(LS_SPEED, String(speed)); } catch (e) {}
+      gaOmni('omni_speed_change', { speed: speed });
+    });
 
     var restartBtn = el('button', 'rc-head-btn', '&#8635;');
     restartBtn.type = 'button';
-    restartBtn.title = 'Restart conversation';
-    restartBtn.setAttribute('aria-label', 'Restart conversation');
+    restartBtn.title = 'Start fresh';
+    restartBtn.setAttribute('aria-label', 'Start fresh');
     restartBtn.addEventListener('click', restart);
 
     var closeBtn = el('button', 'rc-head-btn', '&times;');
@@ -1513,6 +2521,8 @@
     closeBtn.setAttribute('aria-label', 'Close assistant');
     closeBtn.addEventListener('click', closePanel);
 
+    head.appendChild(langWrap);
+    head.appendChild(speedBtn);
     head.appendChild(speakerBtn);
     head.appendChild(restartBtn);
     head.appendChild(closeBtn);
@@ -1520,6 +2530,13 @@
 
     panelStageSlot = el('div', 'rc-stage-slot');
     panel.appendChild(panelStageSlot);
+
+    captionEl = el('div', 'rc-caption');
+    captionEl.setAttribute('aria-hidden', 'true');
+    panel.appendChild(captionEl);
+
+    pageChipEl = el('div', 'rc-pagechip');
+    panel.appendChild(pageChipEl);
 
     listenBar = el('div', 'rc-listenbar');
     listenBar.setAttribute('role', 'status');
@@ -1542,9 +2559,27 @@
     chips = el('div', 'rc-chips');
     panel.appendChild(chips);
 
+    toolbar = el('div', 'rc-toolbar');
+    toolbar.setAttribute('role', 'toolbar');
+    toolbar.setAttribute('aria-label', 'Omni tools');
+    [['quiz', startQuiz], ['calc', startCalc], ['book', startBook], ['checklist', startChecklist]].forEach(function (pair) {
+      var b = el('button', 'rc-tool', esc(t(pair[0])));
+      b.type = 'button';
+      b.setAttribute('data-k', pair[0]);
+      b.addEventListener('click', function () {
+        stopSpeaking();
+        if (!started) { started = true; }
+        leadKind = pair[0] === 'book' ? 'book' : pair[0] === 'checklist' ? 'checklist' : leadKind;
+        pair[1]();
+      });
+      toolbar.appendChild(b);
+    });
+    panel.appendChild(toolbar);
+
     var inputRow = el('form', 'rc-inputrow');
     inputRow.addEventListener('submit', function (e) {
       e.preventDefault();
+      stopSpeaking();
       handleUserInput(input.value);
     });
 
@@ -1555,6 +2590,7 @@
     micBtn.title = 'Turn microphone on';
     micBtn.innerHTML = MIC_SVG;
     micBtn.addEventListener('click', function () {
+      stopSpeaking(); /* barge-in */
       if (!listening) {
         voiceMode = true;
         if (!speakOn) setSpeaker(true);
@@ -1567,6 +2603,8 @@
     input.type = 'text';
     input.placeholder = 'Type or tap mic to speak…';
     input.setAttribute('aria-label', 'Message Omni');
+    input.addEventListener('keydown', function () { if (isSpeakingNow) stopSpeaking(); });
+    input.addEventListener('input', function () { if (isSpeakingNow) stopSpeaking(); });
 
     var sendBtn = el('button', 'rc-iconbtn rc-send');
     sendBtn.type = 'submit';
@@ -1591,6 +2629,19 @@
     /* Read-only diagnostic helper for automated testing */
     window.__ravenWaveDebug = function () {
       return {
+        firstName: profile.firstName,
+        lang: lang,
+        speed: speed,
+        flow: flow,
+        stepIndex: stepIndex,
+        kbLoaded: !!kbRetriever,
+        kbEntries: kbRetriever ? kbRetriever.total : 0,
+        resumed: resumed,
+        businessHours: isBusinessHoursET(),
+        transcriptLen: transcript.length,
+        greetStartedMs: window.__omniGreetStartedMs == null ? null : window.__omniGreetStartedMs,
+        playbackRate: playbackEl ? playbackEl.playbackRate : null,
+        audioPaused: playbackEl ? playbackEl.paused : null,
         mode: isLiveMode() ? 'live' : 'guided',
         state: stageMode,
         speaking: isSpeakingNow,
@@ -1617,6 +2668,49 @@
     if (!isExcludedPath() && !alreadyDismissed && !alreadyShown) {
       greetTimer = setTimeout(showGreetingCard, 3000);
     }
+
+    loadProfile();
+    /* Restore preferences */
+    try {
+      var savedLang = localStorage.getItem(LS_LANG);
+      var pc0 = pageContext();
+      if (savedLang === 'es' || savedLang === 'en') lang = savedLang;
+      else if (pc0.esPage) lang = 'es';
+      var sp = parseFloat(localStorage.getItem(LS_SPEED) || '1');
+      if (SPEEDS.indexOf(sp) >= 0) speed = sp;
+    } catch (e) {}
+    speedBtn.textContent = speed + 'x';
+    refreshLangUi();
+
+    /* Greeting card page-aware subtitle */
+    var gmsg = greetCard.querySelector('.rc-greet-msg');
+    if (gmsg && lang === 'es') gmsg.textContent = ES_GREETING;
+    var pcg = pageContext();
+    if (gmsg && pcg.sub && !pcg.home) {
+      var gsub = el('p', 'rc-greet-pagesub', esc(pcg.sub));
+      gmsg.parentNode.insertBefore(gsub, gmsg.nextSibling);
+    }
+
+    /* Preload greeting audio when the browser is idle */
+    if (!isExcludedPath()) {
+      if (window.requestIdleCallback) window.requestIdleCallback(preloadGreeting, { timeout: 4000 });
+      else setTimeout(preloadGreeting, 2500);
+    }
+    setupExitIntent();
+
+    /* Keyboard: Escape closes, basic focus containment */
+    panel.addEventListener('keydown', function (e) {
+      if (e.key !== 'Tab') return;
+      var f = panel.querySelectorAll('button, a[href], input, [tabindex]:not([tabindex="-1"])');
+      f = Array.prototype.filter.call(f, function (n) { return n.offsetParent !== null && !n.disabled; });
+      if (!f.length) return;
+      var first = f[0], last = f[f.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    });
+    panel.setAttribute('aria-modal', 'false');
+    msgs.setAttribute('role', 'log');
+    msgs.setAttribute('aria-label', 'Conversation');
   }
 
   if (document.readyState === 'loading') {

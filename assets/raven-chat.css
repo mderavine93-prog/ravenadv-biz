@@ -593,3 +593,37 @@
     animation: none !important;
   }
 }
+
+/* ---------- Omni v2 (20261226d) ---------- */
+.rc-lang { display: inline-flex; border: 1px solid rgba(250,246,238,.28); border-radius: 999px; overflow: hidden; flex: 0 0 auto; }
+.rc-lang-btn { background: transparent; color: #faf6ee; border: 0; font: inherit; font-size: 11px; font-weight: 700; padding: 4px 7px; cursor: pointer; line-height: 1; }
+.rc-lang-btn.rc-on { background: #c9a45c; color: #0e1a2b; }
+.rc-lang-btn:focus-visible, .rc-speed:focus-visible, .rc-tool:focus-visible { outline: 2px solid #c9a45c; outline-offset: 2px; }
+.rc-speed { font-size: 11px; font-weight: 700; width: auto; min-width: 34px; padding: 0 6px; }
+.rc-head { gap: 6px; }
+.rc-caption { flex: 0 0 auto; padding: 6px 12px; font-size: 12.5px; line-height: 1.35; color: #0e1a2b; background: #f3e8cf; border-bottom: 1px solid rgba(14,26,43,.08); max-height: 3.9em; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.rc-caption:empty { display: none; }
+.rc-pagechip { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 12px 0; }
+.rc-page-sub { font-size: 12px; color: #3b4a5e; }
+.rc-toolbar { flex: 0 0 auto; display: flex; gap: 6px; overflow-x: auto; padding: 6px 10px; border-top: 1px solid rgba(14,26,43,.08); background: #fffdf8; }
+.rc-tool { flex: 0 0 auto; border: 1px solid rgba(14,26,43,.22); background: #fff; color: #0e1a2b; border-radius: 999px; padding: 5px 10px; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.rc-tool:hover { background: #f3e8cf; }
+.rc-v2-card { max-width: 90%; }
+.rc-v2-list { margin: 6px 0 4px 16px; padding: 0; font-size: 13px; line-height: 1.4; }
+.rc-v2-call { display: inline-block; text-decoration: none; }
+.rc-greet-pagesub { margin: 4px 0 0; font-size: 12.5px; color: #d8c491; }
+.rc-exit { position: fixed; top: 18px; left: 50%; transform: translateX(-50%); z-index: 100000; display: flex; align-items: center; gap: 10px; background: #0e1a2b; color: #faf6ee; border: 1px solid #c9a45c; border-radius: 14px; padding: 10px 12px; box-shadow: 0 16px 40px rgba(14,26,43,.4); font-size: 14px; }
+.rc-exit p { margin: 0; }
+.rc-exit .rc-cta { padding: 6px 10px; font-size: 13px; }
+.rc-panel :focus-visible, .rc-exit :focus-visible { outline: 2px solid #c9a45c; outline-offset: 2px; }
+@media (max-width: 520px) {
+  .rc-head-name { font-size: 14px; }
+  .rc-head-sub { display: none; }
+  .rc-caption { font-size: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rc-tool, .rc-lang-btn { transition: none !important; }
+}
+@media (prefers-contrast: more) {
+  .rc-bubble, .rc-caption { color: #000; }
+}

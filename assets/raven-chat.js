@@ -20,7 +20,7 @@
   var SESSION_DISMISSED_KEY = 'rcReceptionistDismissed_20261226e';
   var SESSION_SHOWN_KEY = 'rcReceptionistShown_20261226e';
 
-  var ASSET_V = '?v=20261226k';
+  var ASSET_V = '?v=20261226m';
 
   /* Persona rotation (20261226h): Max and Alex, each in their own cloned voice.
      The persona is fixed for one visit (sessionStorage) and alternates Max -> Alex -> Max
@@ -283,7 +283,35 @@
   }
 
   function isLiveMode() {
-    return window.RAVEN_ASSISTANT_MODE === 'live' && typeof window.RAVEN_ASSISTANT_ENDPOINT === 'string' && window.RAVEN_ASSISTANT_ENDPOINT.trim().length > 0;
+    return window.RAVEN_ASSISTANT_MODE !== 'guided' && typeof window.RAVEN_ASSISTANT_ENDPOINT === 'string' && window.RAVEN_ASSISTANT_ENDPOINT.trim().length > 0;
+  }
+
+  /* Strict validators so greetings/small-talk can never pollute Goal or Business */
+  var GREETING_NOISE_RE = /^(?:hi|hey|hello|yo|sup|hola|buenas|good (?:morning|afternoon|evening)|test(?:ing)?|can you hear me|hello there|are you there|yes|no|yeah|yep|nope|ok|okay|what|huh|how are you|who are you|talk to|live assistant)\b/i;
+  function isValidFundingAmount(v) {
+    var s = String(v || '').trim();
+    if (!s || s.length > 40) return false;
+    if (GREETING_NOISE_RE.test(s) || /\?|hear me/i.test(s)) return false;
+    return /\d/.test(s) || /\b(?:thousand|million|grand)\b/i.test(s);
+  }
+  function isValidBusinessType(v) {
+    var s = String(v || '').trim();
+    if (s.length < 2 || s.length > 60) return false;
+    if (GREETING_NOISE_RE.test(s) || /\?|hear me|talk to|can you|are you/i.test(s)) return false;
+    return /[a-zA-Z\u00C0-\u024F]{2}/.test(s);
+  }
+  function sanitizeFundingFields(obj, isProf) {
+    if (!obj || typeof obj !== 'object') return false;
+    var changed = false;
+    if (obj.amount && !isValidFundingAmount(obj.amount)) { obj.amount = ''; changed = true; }
+    if (isProf) {
+      if (obj.businessType && !isValidBusinessType(obj.businessType)) { obj.businessType = ''; changed = true; }
+      if (changed && !obj.amount && !obj.businessType && obj.situation) { obj.situation = ''; }
+    } else {
+      if (obj.biz && !isValidBusinessType(obj.biz)) { obj.biz = ''; changed = true; }
+      if (changed && !obj.amount && !obj.biz && obj.situation) { obj.situation = ''; }
+    }
+    return changed;
   }
 
   function esc(s) {
@@ -344,6 +372,52 @@
   }
 
   /* ---------------- Web Audio Graph (Playback + Mic Analyser) ---------------- */
+  var liveAudioEl = null;
+  var iosAudioUnlocked = false;
+  var SILENT_WAV_URI = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+
+  function ensureLiveAudioEl() {
+    if (liveAudioEl) return liveAudioEl;
+    liveAudioEl = new Audio();
+    liveAudioEl.preload = 'auto';
+    liveAudioEl.playsInline = true;
+    try { liveAudioEl.setAttribute('playsinline', ''); liveAudioEl.setAttribute('webkit-playsinline', ''); } catch (e) {}
+    return liveAudioEl;
+  }
+
+  function unlockIosAudio() {
+    var ctx = ensureAudioContext();
+    if (ctx) {
+      try {
+        if (ctx.state === 'suspended') ctx.resume().catch(function () {});
+        var sb = ctx.createBuffer(1, 1, 22050);
+        var ss = ctx.createBufferSource();
+        ss.buffer = sb;
+        ss.connect(ctx.destination);
+        ss.start(0);
+      } catch (e) {}
+    }
+    if (!iosAudioUnlocked) {
+      try {
+        var elA = ensureLiveAudioEl();
+        if (elA.paused) {
+          elA.muted = true;
+          elA.src = SILENT_WAV_URI;
+          var pr = elA.play();
+          if (pr && pr.then) {
+            pr.then(function () {
+              try { elA.pause(); elA.currentTime = 0; elA.muted = false; } catch (e) {}
+              iosAudioUnlocked = true;
+            }).catch(function () { elA.muted = false; });
+          } else {
+            elA.muted = false;
+            iosAudioUnlocked = true;
+          }
+        }
+      } catch (e) {}
+    }
+  }
+
   function ensureAudioContext() {
     var AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return null;
@@ -1488,16 +1562,20 @@
     function htmlAudio() {
       if (done || usingBackup || mySeq !== speakSeq || alternateAudio) return;
       try {
-        var a = alternateAudio = new Audio('data:' + next.mimeType + ';base64,' + next.audioBase64);
+        var a = alternateAudio = ensureLiveAudioEl();
+        a.muted = false;
         a.onended = finish; a.onerror = deviceVoice;
         a.onplaying = function(){ clearTimeout(audioWatch); };
+        a.src = 'data:' + next.mimeType + ';base64,' + next.audioBase64;
         clearTimeout(audioWatch);
-        audioWatch = setTimeout(deviceVoice,3500);
-        a.play().catch(deviceVoice);
+        audioWatch = setTimeout(deviceVoice, 4500);
+        var pr = a.play();
+        if (pr && pr.catch) pr.catch(deviceVoice);
       } catch(e){ deviceVoice(); }
     }
     try {
       var ctx = ensureAudioContext();
+      if (ctx && ctx.state === 'suspended') { try { ctx.resume(); } catch (e) {} }
       if (!ctx || ctx.state !== 'running') return htmlAudio();
       audioWatch = setTimeout(htmlAudio,3000);
       ctx.decodeAudioData(base64ToArrayBuffer(next.audioBase64),function(buf){
@@ -1581,9 +1659,19 @@
       vadSilenceStart = 0;
       vadBargeFrames = 0;
 
-      var mime = MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
-        ? 'audio/webm;codecs=opus'
-        : (MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : '');
+      var mimeCandidates = [
+        'audio/webm;codecs=opus',
+        'audio/webm',
+        'audio/mp4;codecs=mp4a.40.2',
+        'audio/mp4',
+        'audio/ogg;codecs=opus'
+      ];
+      var mime = '';
+      if (typeof MediaRecorder !== 'undefined' && typeof MediaRecorder.isTypeSupported === 'function') {
+        for (var mi = 0; mi < mimeCandidates.length; mi++) {
+          if (MediaRecorder.isTypeSupported(mimeCandidates[mi])) { mime = mimeCandidates[mi]; break; }
+        }
+      }
       try {
         vadRecorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
       } catch (e) {
@@ -1683,7 +1771,7 @@
   }
   function startHandsFreeMode(initialPrompt) {
     primeCapture();
-    ensureAudioContext();
+    unlockIosAudio();
     handsFreeActive = true;
     voiceMode = true;
     speakOn = true;
@@ -1787,18 +1875,9 @@
       setStageStatus('idle');
       if (fullReply) { setCaption(fullReply); sayMissing(fullReply,speakSeq); return; }
       if (bubble && bubble.parentNode) bubble.parentNode.remove();
-      var f = salesFacts || {};
-      var answer = lang === 'es' ? 'No pude conectar. Puedes escribir aquí o llamar a Raven.' :
-        !text ? 'I missed that. Could you type it here?' :
-        isApplyPath() ? 'You can keep filling in the form. Review your details before signing.' :
-        f.amount && !salesPrompted ? (!f.use ? 'What would you put the money toward first?' :
-          !f.urgent && !f.askedWhen ? 'When do you need the money for ' + f.use + '?' :
-          !f.time && !f.askedTime ? 'How long has your business been operating?' :
-          !f.rev && !f.askedRev ? 'Roughly how much comes in each month?' : 'You can review the application now or request a callback.') :
-        'I couldn’t reach the live service. You can try again or call Raven at (202) 517-8731.';
-      if (answer.indexOf('When do') === 0) f.askedWhen = true;
-      if (answer.indexOf('How long') === 0) f.askedTime = true;
-      if (answer.indexOf('Roughly') === 0) f.askedRev = true;
+      var answer = lang === 'es'
+        ? 'No alcancé a escucharte bien — repítelo una vez más o toca Escribir para enviarme un mensaje.'
+        : "I didn't quite catch that—say that one more time or tap Type to message me.";
       addBotMessage(answer,null,false);
 
       liveHistory.push({role:'assistant',content:answer});
@@ -1860,7 +1939,7 @@
 
     if (audioBlob) {
       var fd = new FormData();
-      fd.append('audio', audioBlob, /mp4|aac/i.test(audioMimeType) ? 'voice.m4a' : /ogg/i.test(audioMimeType) ? 'voice.ogg' : 'voice.webm');
+      fd.append('audio', audioBlob, /mp4|aac|m4a/i.test(audioMimeType) ? 'voice.m4a' : /ogg/i.test(audioMimeType) ? 'voice.ogg' : /wav/i.test(audioMimeType) ? 'voice.wav' : 'voice.webm');
       fd.append('payload', JSON.stringify(payloadObj));
       fetchOpts.body = fd;
     } else {
@@ -1910,9 +1989,12 @@
                 } else if (evType === 'meta') {
                   lastMeta = p || {};
                   if (p.prefill) {
-                    Object.assign(data, p.prefill);
-                    if (p.prefill.businessType) data.biz = p.prefill.businessType;
-                    if (p.prefill.capitalNeed) data.amount = p.prefill.capitalNeed;
+                    var cleanPrefill = Object.assign({}, p.prefill);
+                    if (cleanPrefill.businessType && !isValidBusinessType(cleanPrefill.businessType)) delete cleanPrefill.businessType;
+                    if (cleanPrefill.capitalNeed && !isValidFundingAmount(cleanPrefill.capitalNeed)) delete cleanPrefill.capitalNeed;
+                    Object.assign(data, cleanPrefill);
+                    if (cleanPrefill.businessType) data.biz = cleanPrefill.businessType;
+                    if (cleanPrefill.capitalNeed) data.amount = cleanPrefill.capitalNeed;
                     saveState();
                   }
                   if (p.action === 'fill_fields' || p.action === 'ready_to_sign') {
@@ -2050,11 +2132,7 @@
     }
     if (detectSpanish(text) && lang !== 'es') setLang('es', 'auto');
 
-    if (isLiveMode()) {
-      handleLiveInput(text);
-      return;
-    }
-    handleGuidedInputV2(text);
+    handleLiveInput(text);
   }
 
   // Keep facts volunteered together. Only advance through business questions.
@@ -2265,7 +2343,7 @@
     gaOmni('omni_open', { trigger: mode || 'launcher' });
 
     if (mode === 'talk') {
-      ensureAudioContext();
+      unlockIosAudio();
       if (isLiveMode()) {
         handsFreeActive = true;
         primeCapture();
@@ -2596,6 +2674,9 @@
       var s = JSON.parse(raw);
       if (!s || s.v !== V2) return null;
       if (Date.now() - (s.ts || 0) > 7 * 86400000) return null;
+      if (s.data && sanitizeFundingFields(s.data, false)) {
+        try { sessionStorage.setItem(LS_STATE, JSON.stringify(s)); localStorage.setItem(LS_STATE, JSON.stringify(s)); } catch (e) {}
+      }
       return s;
     } catch (e) { return null; }
   }
@@ -2803,7 +2884,7 @@
       calc.low = vals.length ? Math.min.apply(null, vals) : null;
       calc.high = vals.length > 1 ? Math.max.apply(null, vals) : calc.low;
       if (/\+/.test(text) && calc.low) calc.high = null;
-      if (!data.amount) data.amount = text;
+      if (!data.amount && isValidFundingAmount(text)) data.amount = text;
       addBotMessage(t('calcMonths'), null, false);
       renderChips(t('months'));
       return;
@@ -3152,7 +3233,13 @@
   function loadProfile() {
     try {
       var raw = localStorage.getItem(LS_PROFILE);
-      if (raw) { var p = JSON.parse(raw); if (p && typeof p === 'object') profile = Object.assign(profile, p); }
+      if (raw) {
+        var p = JSON.parse(raw);
+        if (p && typeof p === 'object') {
+          profile = Object.assign(profile, p);
+          if (sanitizeFundingFields(profile, true)) saveProfile();
+        }
+      }
     } catch (e) {}
   }
   function saveProfile() {
@@ -3174,8 +3261,8 @@
   }
   function syncProfile() {
     if (data.name) { var fn = cleanFirstName(data.name); if (fn) profile.firstName = fn; }
-    if (data.biz) profile.businessType = String(data.biz).slice(0, 60);
-    if (data.amount) profile.amount = String(data.amount).slice(0, 40);
+    if (data.biz && isValidBusinessType(data.biz)) profile.businessType = String(data.biz).slice(0, 60);
+    if (data.amount && isValidFundingAmount(data.amount)) profile.amount = String(data.amount).slice(0, 40);
     var c = pageCity(); if (c) profile.city = c;
     profile.topics = questionsAsked.slice(-6);
     if (data.urgency) profile.urgency = data.urgency;
@@ -3362,7 +3449,7 @@
 
     if (triageStage === 'industry' && !data.biz && st && st.key === 'amount') {
       if (isQuestionLike(text)) return false;
-      data.biz = text;
+      if (isValidBusinessType(text)) data.biz = text;
       stepIndex = Math.max(stepIndex, 2); /* biz answered; next intake step is time */
       syncProfile();
       triageStage = 'done';
@@ -4208,12 +4295,12 @@
 
   /* ---------- 2. Live Personalized Funding Path ---------- */
   function computeFundingPath() {
-    var amt = data.amount || profile.amount || '';
-    var biz = data.biz || profile.businessType || '';
+    var amt = isValidFundingAmount(data.amount) ? data.amount : (isValidFundingAmount(profile.amount) ? profile.amount : '');
+    var biz = isValidBusinessType(data.biz) ? data.biz : (isValidBusinessType(profile.businessType) ? profile.businessType : '');
     var urg = data.urgency || profile.urgency || '';
     var sit = data.rescueLane || data.situation || profile.situation || '';
     var score = data.readinessScore != null ? data.readinessScore : null;
-    if (!amt && !biz && !urg && !sit && score === null) return null;
+    if (!amt || !biz) return null;
 
     var structures = [];
     var bizLow = String(biz).toLowerCase();
@@ -4280,7 +4367,12 @@
 
   function updateFundingPath() {
     var fp = computeFundingPath();
-    if (!fp) return;
+    if (!fp) {
+      var emptyMount = document.getElementById('omni-live-path-mount');
+      if (emptyMount) { emptyMount.hidden = true; emptyMount.innerHTML = ''; }
+      if (pathCardEl && pathCardEl.parentNode) { pathCardEl.parentNode.remove(); pathCardEl = null; }
+      return;
+    }
 
     var mount = document.getElementById('omni-live-path-mount');
     if (mount) {
@@ -4626,7 +4718,7 @@
 
   function handleBriefEmail(text) {
     flow = null;
-    handleGuidedInputV2(text);
+    handleLiveInput(text);
   }
 
   /* ---------- 6. 30x Live Co-Browsing Integration ---------- */
@@ -4739,7 +4831,7 @@
   }
 
   window.__ravenOmni = {
-    version: '20261226h',
+    version: '20261226m',
     persona: PERSONA.id,
     personaName: PERSONA_NAME,
     getRefCode: getRefCode,
@@ -4766,7 +4858,8 @@
   function bootV4() {
     build();
     loadCobrowseScript();
-    updateFundingPath();
+    var m = document.getElementById('omni-live-path-mount');
+    if (m) { m.hidden = true; m.innerHTML = ''; }
   }
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', bootV4);

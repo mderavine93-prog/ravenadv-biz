@@ -95,3 +95,35 @@ document.addEventListener('visibilitychange',poll)
 const symbols=['M3 8v12h18V8z M5 8V5l13-3v6 M21 12h-6v4h6','M4 8h16l-4-4 M20 16H4l4 4 M12 3v18','M2 6h12v11H2z M14 10h5l3 4v3h-8 M5 17a2 2 0 1 0 4 0 M16 17a2 2 0 1 0 4 0','M2 11 12 3l10 8 M5 9v12h14V9 M10 21v-7h4v7','M2 5h20v14H2z M2 10h20 M6 15h4','M3 13V9a9 9 0 0 1 18 0v6a5 5 0 0 1-5 5h-4 M3 10h4v6H3z M21 10h-4v6h4z']
 document.querySelectorAll('#products b').forEach((b,i)=>b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+symbols[i]+'"/></svg>')
 })()
+
+// Consolidate the edge-added FAQ into the existing page FAQ without losing unique answers.
+// The edge block is optional: leave pages that do not have it unchanged.
+;(()=>{
+ const faq=document.querySelector('#faq')
+ const seo=document.querySelector('.raven-seo-links')
+ if(!faq||!seo)return
+ const heading=[...seo.children].find(el=>el.tagName==='H2'&&el.textContent.trim().toLowerCase()==='frequently asked questions')
+ if(!heading)return
+ const pairs=[]
+ let cursor=heading.nextElementSibling
+ while(cursor&&cursor.tagName==='H3'){
+  const answer=cursor.nextElementSibling
+  if(!answer||answer.tagName!=='P')return
+  pairs.push([cursor,answer])
+  cursor=answer.nextElementSibling
+ }
+ if(!pairs.length)return
+ const existing=[...faq.querySelectorAll('summary')].map(el=>el.textContent.trim().toLowerCase().replace(/[^a-z0-9 ]/g,''))
+ for(const [question,answer] of pairs){
+  const label=question.textContent.trim().toLowerCase().replace(/[^a-z0-9 ]/g,'')
+  if(!existing.some(key=>label===key||label.startsWith(key+' '))){
+   const details=document.createElement('details')
+   const summary=document.createElement('summary')
+   summary.textContent=question.textContent.trim()
+   details.append(summary,answer)
+   faq.append(details)
+  }else answer.remove()
+  question.remove()
+ }
+ heading.remove()
+})()

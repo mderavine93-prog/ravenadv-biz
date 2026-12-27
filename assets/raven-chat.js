@@ -1628,7 +1628,7 @@
     if (!panel || !panel.classList.contains('rc-open')) {
       try { openPanel('talk'); } catch (e) {}
     }
-    setHandsFreeStatus('Listening', 'Hands-free voice active with ' + PERSONA_NAME + '.');
+    setHandsFreeStatus('Listening', 'Live Assistant connected — speak naturally.');
     if (initialPrompt) {
       handleLiveInput(initialPrompt);
     } else {
@@ -1780,6 +1780,7 @@
         if (mySeq !== speakSeq) return;
         fullReply = j.reply || j.fullText || j.text || '';
         bubble.textContent = fullReply || "I'm here to help with your business funding options.";
+        setCaption(bubble.textContent);
         lastMeta = j || {};
         scrollDown();
       });

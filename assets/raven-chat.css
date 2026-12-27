@@ -1291,15 +1291,7 @@
   transform:translateX(-50%) translateY(0)!important;
 }
 /* Hide legacy 2018 chatbot chrome in capsule mode */
-.rc-panel.rc-capsule-mode > .rc-sheet-handle,
-.rc-panel.rc-capsule-mode > .rc-split-bar,
-.rc-panel.rc-capsule-mode > .rc-head,
-.rc-panel.rc-capsule-mode > .rc-consult,
-.rc-panel.rc-capsule-mode > .rc-ref-bar,
-.rc-panel.rc-capsule-mode > .rc-stage-slot,
-.rc-panel.rc-capsule-mode > .rc-page-bar,
-.rc-panel.rc-capsule-mode > .rc-listen,
-.rc-panel.rc-capsule-mode > .rc-tools-menu{
+.rc-panel.rc-capsule-mode > :not(.rc-drawer):not(.rc-capsule){
   display:none!important;
 }
 

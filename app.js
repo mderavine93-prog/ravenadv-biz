@@ -24,7 +24,7 @@ const options=[
 ['Real estate & agriculture','Discuss capital needs for a commercial property, farm or seasonal operation.','real-estate-agriculture'],
 ['Business credit cards','Review card options for recurring expenses, including what happens after introductory pricing ends.','credit-card-products'],
 ['Advisor review','Bring an existing offer or a question. Walk through the numbers with a person before you commit.','advisor-review']]
-options.forEach(([name,desc,hash],i)=>$('#products').insertAdjacentHTML('beforeend','<article><b>0'+(i+1)+'</b><h3>'+name+'</h3><p>'+desc+'</p><a href="https://ravenadv.biz/services.html#'+hash+'">Learn more <svg><use href="#arr"/></svg></a></article>'))
+options.forEach(([name,desc,hash],i)=>$('#products').insertAdjacentHTML('beforeend','<article><b>0'+(i+1)+'</b><h3>'+name+'</h3><p>'+desc+'</p><a href="/services.html#'+hash+'" aria-label="Learn more about '+name.replace(/&/g,"&amp;")+'">Learn more <svg><use href="#arr"/></svg></a></article>'))
 const dollars=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'})
 const fields=all('#refi input')
 function estimate(){
@@ -51,7 +51,7 @@ $('#nextCity').onclick=()=>slide(1)
 let enabled=false,track=navigator.globalPrivacyControl!==true&&navigator.doNotTrack!=='1',lastSeen=0,section='home',busy=false,session=''
 try{track=track&&localStorage.ravenVisits!=='off';session=sessionStorage.ravenTab||crypto.randomUUID();sessionStorage.ravenTab=session}catch{session=crypto.randomUUID()}
 const desk=$('#desk'),msg=$('#reply'),tabs=all('.tabs button')
-const guide=[["How to apply","Start online, then prepare your last three months of business bank statements and month-to-date activity.","Apply now","https://app.omniphone.app/funding"],["Refinance a property","Estimate principal and interest on a new commercial mortgage and compare it with your current payment.","Open calculator","#compare"],["Funding types","Explore working capital, equipment, receivables and other options with Raven.","View options","#options"],["Talk to a person","Book a free 30-minute conversation or use the contact controls below.","Book a call","https://calendly.com/maxim-ravenadv/30min"]];guide.forEach(([q,a,label,url])=>{let b=document.createElement("button");b.textContent=q;b.onclick=()=>{let l=document.createElement("a");l.href=url;l.textContent=label;l.onclick=()=>desk.close();$("#answer").replaceChildren(a+" ",l)};$("#answers").append(b)})
+const guide=[["How to apply","Start online, then prepare your last three months of business bank statements and month-to-date activity.","Apply now","/apply/"],["Refinance a property","Estimate principal and interest on a new commercial mortgage and compare it with your current payment.","Open calculator","#compare"],["Funding types","Explore working capital, equipment, receivables and other options with Raven.","View options","#options"],["Talk to a person","Book a free 30-minute conversation or use the contact controls below.","Book a call","https://calendly.com/maxim-ravenadv/30min"]];guide.forEach(([q,a,label,url])=>{let b=document.createElement("button");b.textContent=q;b.onclick=()=>{let l=document.createElement("a");l.href=url;l.textContent=label;l.onclick=()=>desk.close();$("#answer").replaceChildren(a+" ",l)};$("#answers").append(b)})
 function tab(i){tabs.forEach((t,k)=>t.classList.toggle('on',i===k));$('#talk').hidden=i===1;$('#request').hidden=i===0;msg.textContent=''}
 tabs.forEach((t,i)=>t.onclick=()=>tab(i))
 function open(i){tab(i);desk.showModal();if(enabled)poll()}
@@ -86,7 +86,7 @@ for(const form of [$('#talk'),$('#request')])form.onsubmit=async e=>{
 const observe=new IntersectionObserver(()=>{section=all('main section').find(s=>s.getBoundingClientRect().bottom>innerHeight*.32)?.id||'footer';if(enabled&&track)poll()},{rootMargin:'-30% 0px -66% 0px'})
 all('main section').forEach(s=>observe.observe(s))
 function event(kind){if(enabled&&track)api('event',{kind}).catch(()=>{})}
-document.addEventListener('click',e=>{let a=e.target.closest('a');if(a)event(a.protocol==='tel:'?'phone':a.hostname==='calendly.com'?'booking':a.hostname==='app.omniphone.app'?'application':a.href.includes('services.html')?'service':'navigation')})
+document.addEventListener('click',e=>{let a=e.target.closest('a');if(a)event(a.protocol==='tel:'?'phone':a.hostname==='calendly.com'?'booking':(a.hostname==='app.omniphone.app'||(a.origin===location.origin&&/^\/apply\/?$/.test(a.pathname)))?'application':a.href.includes('services.html')?'service':'navigation')})
 $('.offers').addEventListener('change',()=>event('calculator'),{once:true})
 document.addEventListener('visibilitychange',poll)
 /* Static site: live chat backend disabled so /raven-api/status does not 405. */

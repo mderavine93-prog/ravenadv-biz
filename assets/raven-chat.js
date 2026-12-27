@@ -1648,6 +1648,57 @@
     setHandsFreeStatus('Quiet', '');
   }
 
+  // Keep the conversation moving without asking twice or starting an application for someone.
+  var salesFacts = {}, salesTimer, salesPrompted = false, salesLink;
+  function rememberNeed(value) {
+    clearTimeout(salesTimer);
+    if (salesLink) { salesLink.remove(); salesLink = null; }
+    if (!value || lang !== 'en' || isApplyPath() || ended) return;
+    if (/\b(?:no thanks|not interested|just browsing|leave me alone|stop|not ready|don't need|do not need)\b/i.test(value)) {
+      salesPrompted = true;
+      salesFacts = {};
+      return;
+    }
+    if (/\b(?:hypothetical|for example|what if|suppose|instead of)\b/i.test(value)) return;
+    var facts = fundingFacts(value, 'amount');
+    if (facts.amount && /(?:[–-]|\bto\b)\s*\$?\d|%/.test(value)) delete facts.amount;
+    Object.keys(facts).forEach(function(k){ salesFacts[k] = facts[k]; });
+    if (detectUrgencyInText(value)) salesFacts.urgent = true;
+  }
+  function suggestNext(reply, meta) {
+    if (lang !== 'en' || isApplyPath() || ended || flow || !reply || salesPrompted) return;
+    var f = salesFacts;
+    if (f.amount && (f.use || f.biz || f.urgent) && !salesLink && !/\b(?:declined|unable to|not eligible|not qualify)\b/i.test(reply)) {
+      var link = el('a','rc-cta rc-cta-primary','Review an application');
+      link.href = APPLY_URL;
+      link.addEventListener('click',function(){
+        clearTimeout(salesTimer);
+        var pre = {businessType:f.biz, useOfFunds:f.use, timeInBusiness:f.time};
+        var amount = /^\$?([\d,]+(?:\.\d+)?)\s*(k|thousand|million)?$/i.exec(f.amount);
+        if (amount) {
+          var dollars = Number(amount[1].replace(/,/g,'')) * (!amount[2] ? 1 : /^million$/i.test(amount[2]) ? 1000000 : 1000);
+          if (Number.isSafeInteger(dollars) && dollars >= 1000) pre.capitalNeed = String(dollars);
+        }
+        try { sessionStorage.setItem('raven_apply_prefill',JSON.stringify({prefill:pre,ts:Date.now()})); } catch(e){}
+      });
+      salesLink = link;
+      msgs.appendChild(link);
+      scrollDown();
+    }
+    if (!f.amount || /[?]|call|contact|apply|application|specialist/i.test(reply) || handsFreeActive || voiceMode) return;
+    var question = !f.use ? 'What would you put that money toward first?' :
+      !f.urgent && !liveHistory.some(function(m){return /\b(?:when|how soon|timeline|by |next |today|tomorrow|urgent|week|days?)\b/i.test(m.content);}) ?
+      'When would you need the money for ' + f.use + '?' : '';
+    if (!question) return;
+    salesTimer = setTimeout(function(){
+      if (document.hidden || ended || flow || vadBusy || isSpeakingNow || listening || handsFreeActive ||
+          !panel.classList.contains('rc-open') || input.value.trim() || salesPrompted) return;
+      salesPrompted = true;
+      addBotMessage(question,null,false);
+      liveHistory.push({role:'assistant',content:question});
+    }, 16000);
+  }
+
   function handleLiveInput(text, audioBlob, audioMimeType) {
     stopSpeaking();
     stopWavPlayback();
@@ -1661,6 +1712,7 @@
 
     var userBubble = null;
     if (text) {
+      rememberNeed(text);
       liveHistory.push({ role: 'user', content: text });
       if (liveHistory.length > 18) liveHistory = liveHistory.slice(-18);
     } else if (audioBlob) {
@@ -1690,9 +1742,10 @@
         pagePath: location.pathname || '/',
         name: firstName() || undefined,
         email: data.email || undefined,
-        businessType: data.biz || profile.businessType || undefined,
-        capitalNeed: data.amount || profile.amount || undefined,
-        monthlyRevenue: data.rev || undefined,
+        businessType: salesFacts.biz || data.biz || profile.businessType || undefined,
+        capitalNeed: salesFacts.amount || data.amount || profile.amount || undefined,
+        monthlyRevenue: salesFacts.rev || data.rev || undefined,
+        useOfFunds: salesFacts.use, timeInBusiness: salesFacts.time,
         refCode: getRefCode()
       },
       formState: formState
@@ -1740,6 +1793,7 @@
                 var p = JSON.parse(dataLines.join('\n'));
                 if (evType === 'transcript' && p.text) {
                   if (userBubble) userBubble.textContent = p.text;
+                  rememberNeed(p.text);
                   liveHistory.push({ role: 'user', content: p.text });
                   if (liveHistory.length > 18) liveHistory = liveHistory.slice(-18);
                 } else if (evType === 'meta') {
@@ -1794,6 +1848,7 @@
 
       // Execute sidecar co-browsing / autonomous application actions
       var action = lastMeta.action || 'none';
+      if (action === 'none') suggestNext(fullReply,lastMeta);
       if (action === 'open_apply' && !isApplyPath()) {
         try {
           sessionStorage.setItem('raven_apply_prefill', JSON.stringify({
@@ -1850,6 +1905,7 @@
   var STOP_ES_RE = /^(para|alto|cancelar|no me contacten|d[eé]jenme en paz|baja)\b/i;
 
   function handleUserInput(raw) {
+    clearTimeout(salesTimer);
     var text = String(raw || '').trim();
     if (!text) return;
     if (input) input.value = '';
@@ -1875,6 +1931,10 @@
       showStatementPortal();
       saveState();
       return;
+    }
+    if (flow === 'callback') { handleCallback(text); return; }
+    if (!flow && /^(?:please |can you |could you |i want (?:a )?)?(?:call me(?: back)?|request a callback|a callback|callback|talk to a person|speak to a human)[.!? ]*$/i.test(text)) {
+      startCallback('chat'); return;
     }
     if (detectSpanish(text) && lang !== 'es') setLang('es', 'auto');
 
@@ -2142,6 +2202,8 @@
   }
 
   function closePanel() {
+    clearTimeout(salesTimer);
+    if (handsFreeActive) goQuietMode();
     stopListening();
     stopSpeaking();
     stopWaveLoop();
@@ -2154,6 +2216,7 @@
   }
 
   function restart() {
+    clearTimeout(salesTimer); salesFacts = {}; salesPrompted = false; salesLink = null;
     stopListening();
     stopSpeaking();
     clearState();

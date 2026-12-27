@@ -2,7 +2,7 @@
   "version": "1.0.0",
   "assistantName": "Omni",
   "company": "Raven Advance",
-  "role": "Commercial Financing Broker (not a direct lender)",
+  "role": "Business Funding Advisor (not a direct lender)",
   "updatedAt": "2026-12-26",
   "totalEntries": 430,
   "entries": [
@@ -18,7 +18,7 @@
         "capital de trabajo para mi negocio",
         "day to day business funding options"
       ],
-      "answer": "Working capital covers day-to-day needs like payroll, inventory, rent, or an unexpected repair. As a commercial financing broker, we connect you with third-party funding partners offering term-style options, lines of credit, and revenue-based financing, with terms based on your profile. Start at app.omniphone.app/apply-now or grab our free checklist at ravenadv.biz/assets/ravenadv-funding-readiness-checklist.pdf.",
+      "answer": "Working capital covers day-to-day needs like payroll, inventory, rent, or an unexpected repair. As a business funding advisor, we connect you with third-party funding partners offering term-style options, lines of credit, and revenue-based financing, with terms based on your profile. Start at app.omniphone.app/apply-now or grab our free checklist at ravenadv.biz/assets/ravenadv-funding-readiness-checklist.pdf.",
       "followUp": "What expense or opportunity are you looking to cover right now?",
       "sourceUrl": "https://ravenadv.biz/blog/working-capital-options-small-businesses",
       "tags": [
@@ -493,7 +493,7 @@
         "commercial property mortgage broker",
         "financiamiento de bienes raices comerciales"
       ],
-      "answer": "We broker commercial real estate financing through third-party partners for owner-occupied buildings, investment properties, mixed-use, warehouses, and refinancing. Underwriting centers on property income, valuation, loan-to-value, and sponsor strength. Start a CRE review at app.omniphone.app/apply-now or call a specialist at (202) 517-8731.",
+      "answer": "We connect businesses with third-party funding partners for commercial real estate financing for owner-occupied buildings, investment properties, mixed-use, warehouses, and refinancing. Underwriting centers on property income, valuation, loan-to-value, and sponsor strength. Start a CRE review at app.omniphone.app/apply-now or call a specialist at (202) 517-8731.",
       "followUp": "Are you buying a building for your own business, or an investment property?",
       "sourceUrl": "https://ravenadv.biz/cre",
       "tags": [
@@ -1060,7 +1060,7 @@
         "alternatives to traditional bank loans",
         "mi banco rechazo mi prestamo comercial"
       ],
-      "answer": "Banks turn down profitable businesses every day because of rigid credit boxes and collateral rules. As a commercial financing broker, we connect you with third-party partners that evaluate real cash flow, receivables, or equipment value, though approval is never guaranteed. Call (202) 517-8731 or grab our checklist at ravenadv.biz/assets/ravenadv-funding-readiness-checklist.pdf.",
+      "answer": "Banks turn down profitable businesses every day because of rigid credit boxes and collateral rules. As a business funding advisor, we connect you with third-party partners that evaluate real cash flow, receivables, or equipment value, though approval is never guaranteed. Call (202) 517-8731 or grab our checklist at ravenadv.biz/assets/ravenadv-funding-readiness-checklist.pdf.",
       "followUp": "Did the bank tell you why they passed—like credit, time in business, or collateral?",
       "sourceUrl": "https://ravenadv.biz/funding-after-bank-decline/",
       "tags": [
@@ -1170,7 +1170,7 @@
         "can you explain website rescue in plain english",
         "what should i know about website rescue"
       ],
-      "answer": "Our main focus is commercial financing brokerage, though we also offer a separate website improvement service listed on our site for owners who need a stronger online presence. A clean website also helps during basic underwriting checks. Reach out at (202) 517-8731 or sales@ravenadv.org for details.",
+      "answer": "Our main focus is connecting businesses with third-party funding partners, though we also offer a separate website improvement service listed on our site for owners who need a stronger online presence. A clean website also helps during basic underwriting checks. Reach out at (202) 517-8731 or sales@ravenadv.org for details.",
       "followUp": "Are you primarily looking for business funding today, or updating your website too?",
       "sourceUrl": "https://ravenadv.biz/website-rescue",
       "tags": [
@@ -2109,8 +2109,8 @@
         "que hace un corredor de financiamiento comercial",
         "are you a broker"
       ],
-      "answer": "Raven Advance is a commercial financing broker, not a direct lender. We review your goals and cash flow, package your file cleanly, match it with independent third-party funding partners, and explain every offer in plain language while partners make all approval and pricing decisions. Call (202) 517-8731 or apply at app.omniphone.app/apply-now.",
-      "followUp": "Have you worked with a commercial financing broker before?",
+      "answer": "Raven Advance is a business funding advisor, not a direct lender. We review your goals and cash flow, package your file cleanly, match it with independent third-party funding partners, and explain every offer in plain language while partners make all approval and pricing decisions. Call (202) 517-8731 or apply at app.omniphone.app/apply-now.",
+      "followUp": "Have you worked with a business funding advisor before?",
       "sourceUrl": "https://ravenadv.biz/about",
       "tags": [
         "broker",
@@ -2130,8 +2130,8 @@
         "how does broker vs bank work with raven advance",
         "can you explain broker vs bank in plain english"
       ],
-      "answer": "Your local bank only offers its own narrow products, so if you fall outside one rule, it is a dead end. As a broker, we compare options across a network of third-party partners—working capital, lines of credit, equipment, factoring, SBA, and CRE—from one clean file. Call (202) 517-8731 to compare.",
-      "followUp": "Have you already talked to your primary bank, or are you exploring broker options first?",
+      "answer": "Your local bank only offers its own narrow products, so if you fall outside one rule, it is a dead end. As a funding advisor, we compare options across a network of third-party partners—working capital, lines of credit, equipment, factoring, SBA, and CRE—from one clean file. Call (202) 517-8731 to compare.",
+      "followUp": "Have you already talked to your primary bank, or are you exploring options with a funding advisor first?",
       "sourceUrl": "https://ravenadv.biz/blog/commercial-financing-broker-vs-direct-bank-loan",
       "tags": [
         "broker vs bank",
@@ -2151,7 +2151,7 @@
         "how does broker vs direct lender work with raven advance",
         "can you explain broker vs direct lender in plain english"
       ],
-      "answer": "Going to one direct funder only shows you that company's single product and pricing. Working with a broker lets you package your file once, compare multiple third-party partners side by side in plain English, and skip providers that do not fit your industry. Talk with a specialist at (202) 517-8731.",
+      "answer": "Going to one direct funder only shows you that company's single product and pricing. Working with a funding advisor lets you package your file once, compare multiple third-party partners side by side in plain English, and skip providers that do not fit your industry. Talk with a specialist at (202) 517-8731.",
       "followUp": "Do you want to compare multiple structures, or do you already have one product in mind?",
       "sourceUrl": "https://ravenadv.biz/blog/commercial-financing-broker-vs-direct-lender",
       "tags": [
@@ -2170,7 +2170,7 @@
         "como ganan dinero los corredores",
         "broker commission"
       ],
-      "answer": "There is no upfront cost to ask questions or review options. In general, commercial financing brokers are compensated by a commission from the third-party funding partner when a deal closes, or via a clearly disclosed fee depending on the product, and every cost is explained before you sign. Call (202) 517-8731 with any questions.",
+      "answer": "There is no upfront cost to ask questions or review options. In general, business funding advisors are compensated by a commission from the third-party funding partner when a deal closes, or via a clearly disclosed fee depending on the product, and every cost is explained before you sign. Call (202) 517-8731 with any questions.",
       "followUp": "Want to walk through what costs and fees to look for on any written offer?",
       "sourceUrl": "https://ravenadv.biz/contact",
       "tags": [
@@ -3141,7 +3141,7 @@
         "brewery or pub business loan",
         "bar cerveceria financiamiento"
       ],
-      "answer": "Bars, breweries, and lounges generate strong weekend sales, though some funders underwrite nightlife selectively. As a broker, we match hospitality operators directly with third-party partners that welcome bar and lounge files. Call (202) 517-8731 or apply at app.omniphone.app/apply-now.",
+      "answer": "Bars, breweries, and lounges generate strong weekend sales, though some funders underwrite nightlife selectively. As a funding advisor, we match hospitality operators directly with third-party partners that welcome bar and lounge files. Call (202) 517-8731 or apply at app.omniphone.app/apply-now.",
       "followUp": "Are you renovating your space, upgrading bar gear, or adding working capital?",
       "sourceUrl": "https://ravenadv.biz/funding/restaurants",
       "tags": [
@@ -4718,7 +4718,7 @@
         "es una estafa raven advance",
         "can i trust raven advance"
       ],
-      "answer": "Fair question—you should always verify who you deal with. Raven Advance is a commercial financing broker based in Boca Raton, Florida, serving businesses nationwide; we never charge upfront fees just to review your options, we never guarantee approval, and you sign any final agreement directly with a third-party funding partner. Call a live specialist at (202) 517-8731 or email sales@ravenadv.org anytime.",
+      "answer": "Fair question—you should always verify who you deal with. Raven Advance is a business funding advisor based in Boca Raton, Florida, serving businesses nationwide; we never charge upfront fees just to review your options, we never guarantee approval, and you sign any final agreement directly with a third-party funding partner. Call a live specialist at (202) 517-8731 or email sales@ravenadv.org anytime.",
       "followUp": "What would make you feel most comfortable checking us out before sharing anything?",
       "sourceUrl": "https://ravenadv.biz/about",
       "tags": [
@@ -4739,8 +4739,8 @@
         "who actually funds the deal",
         "is raven advance a direct lender"
       ],
-      "answer": "No—Raven Advance is a commercial financing broker, not a direct lender. We review your business, package your file cleanly, and connect you with independent third-party funding partners who make all approval decisions and set all terms. Call (202) 517-8731 or start at app.omniphone.app/apply-now.",
-      "followUp": "Have you ever compared working with a broker versus going to one direct lender?",
+      "answer": "No—Raven Advance is a business funding advisor, not a direct lender. We review your business, package your file cleanly, and connect you with independent third-party funding partners who make all approval decisions and set all terms. Call (202) 517-8731 or start at app.omniphone.app/apply-now.",
+      "followUp": "Have you ever compared working with a funding advisor versus going to one direct lender?",
       "sourceUrl": "https://ravenadv.biz/faq",
       "tags": [
         "not a lender",
@@ -4911,7 +4911,7 @@
         "what should i know about trust"
       ],
       "answer": "We hear that a lot, and it is exactly why we built Raven Advance around plain-language reviews with zero pressure. We never hide total payback, never blast your file to fifty strangers, and never rush you to sign before you read every line. Test us with a quick, no-obligation call at (202) 517-8731.",
-      "followUp": "What happened with the last broker that you want to make sure never happens again?",
+      "followUp": "What happened with the last funding advisor that you want to make sure never happens again?",
       "sourceUrl": "https://ravenadv.biz/about",
       "tags": [
         "trust",
@@ -5105,7 +5105,7 @@
         "what should i know about rates",
         "i have a question about rates"
       ],
-      "answer": "Headline teaser rates advertised online rarely match what an individual business actually receives after underwriting. As a broker, we would rather show you real written offers from third-party partners based on your actual file—with zero obligation—than dangle a number that changes later. Call (202) 517-8731 to see how the review works.",
+      "answer": "Headline teaser rates advertised online rarely match what an individual business actually receives after underwriting. As a funding advisor, we would rather show you real written offers from third-party partners based on your actual file—with zero obligation—than dangle a number that changes later. Call (202) 517-8731 to see how the review works.",
       "followUp": "Would you like to test how factor rates and payment schedules affect total cost using our free calculator?",
       "sourceUrl": "https://ravenadv.biz/tools",
       "tags": [
@@ -5254,7 +5254,7 @@
         "can you explain commercial only in plain english",
         "what should i know about commercial only"
       ],
-      "answer": "No—Raven Advance strictly brokers commercial business financing for business purposes, not personal consumer loans or personal mortgages. Using commercial funds for personal expenses can violate funding agreements and create tax or legal issues—consult a CPA or attorney on personal vs. business separation. If you have a business need, call (202) 517-8731.",
+      "answer": "No—Raven Advance strictly connects businesses with third-party funding partners for commercial business financing, not personal consumer loans or personal mortgages. Using commercial funds for personal expenses can violate funding agreements and create tax or legal issues—consult a CPA or attorney on personal vs. business separation. If you have a business need, call (202) 517-8731.",
       "followUp": "Do you have a commercial business expense you are looking to fund?",
       "sourceUrl": "https://ravenadv.biz/about",
       "tags": [
@@ -5424,7 +5424,7 @@
         "can you explain catch in plain english",
         "what should i know about catch"
       ],
-      "answer": "No catch—as a commercial financing broker, we only get compensated when we find an option you actually like and choose to close with a third-party funding partner. Giving you straight answers and free tools upfront builds trust so you come back when the timing is right. Call (202) 517-8731 or apply at app.omniphone.app/apply-now.",
+      "answer": "No catch—as a funding advisor, we only get compensated when we find an option you actually like and choose to close with a third-party funding partner. Giving you straight answers and free tools upfront builds trust so you come back when the timing is right. Call (202) 517-8731 or apply at app.omniphone.app/apply-now.",
       "followUp": "What question can I give you a straight answer on right now?",
       "sourceUrl": "https://ravenadv.biz/about",
       "tags": [
@@ -5488,7 +5488,7 @@
         "how does company work with raven advance",
         "can you explain company in plain english"
       ],
-      "answer": "Raven Advance is a commercial financing broker based in Boca Raton, Florida, serving business owners across all 50 states. We connect businesses with a network of independent third-party funding partners and explain every option in plain language before you decide. Call (202) 517-8731 or visit app.omniphone.app/apply-now.",
+      "answer": "Raven Advance is a business funding advisor based in Boca Raton, Florida, serving business owners across all 50 states. We connect businesses with a network of independent third-party funding partners and explain every option in plain language before you decide. Call (202) 517-8731 or visit app.omniphone.app/apply-now.",
       "followUp": "What brings you to Raven Advance today?",
       "sourceUrl": "https://ravenadv.biz/about",
       "tags": [
@@ -5947,7 +5947,7 @@
         "can you explain disclaimer in plain english",
         "what should i know about disclaimer"
       ],
-      "answer": "Raven Advance is a commercial financing broker, not a direct lender. All financing is subject to independent third-party underwriting and approval, and nothing we discuss is a commitment to lend, a guarantee of approval, or legal or tax advice—see ravenadv.biz/legal or call (202) 517-8731.",
+      "answer": "Raven Advance is a business funding advisor, not a direct lender. All financing is subject to independent third-party underwriting and approval, and nothing we discuss is a commitment to lend, a guarantee of approval, or legal or tax advice—see ravenadv.biz/legal or call (202) 517-8731.",
       "followUp": "What commercial financing topic can I help explain today?",
       "sourceUrl": "https://ravenadv.biz/legal",
       "tags": [
@@ -5990,7 +5990,7 @@
         "good afternoon",
         "good evening"
       ],
-      "answer": "Hey, I'm Omni, the assistant here at Raven Advance. We're a commercial financing broker helping business owners compare working capital, lines of credit, equipment, SBA, and real estate options nationwide. Start anytime at app.omniphone.app/apply-now or just ask me anything.",
+      "answer": "Hey, I'm Omni, the assistant here at Raven Advance. We're a business funding advisory team helping business owners compare working capital, lines of credit, equipment, SBA, and real estate options nationwide. Start anytime at app.omniphone.app/apply-now or just ask me anything.",
       "followUp": "How much capital are you looking for, and what kind of business do you run?",
       "tags": [
         "greeting",
@@ -6276,7 +6276,7 @@
         "quick question give me the short version",
         "just wanted to say give me the short version"
       ],
-      "answer": "Short version: Raven Advance is a commercial financing broker, not a lender, serving all 50 states. We review your business, match you selectively with third-party funding partners, and explain total payback in plain English with zero obligation—start at app.omniphone.app/apply-now or call (202) 517-8731.",
+      "answer": "Short version: Raven Advance is a business funding advisor, not a direct lender, serving all 50 states. We review your business, match you selectively with third-party funding partners, and explain total payback in plain English with zero obligation—start at app.omniphone.app/apply-now or call (202) 517-8731.",
       "followUp": "Want to explore a specific product or see what documents you need to start?",
       "sourceUrl": "https://ravenadv.biz/about",
       "tags": [
@@ -6415,7 +6415,7 @@
         "quick question banks are impossible to deal with",
         "just wanted to say banks are impossible to deal with"
       ],
-      "answer": "You are definitely not alone—plenty of solid business owners spend weeks sending bank paperwork only to get a rigid no. As a broker, we look across third-party commercial partners that focus on real cash flow, equipment, or receivables, and give you straight answers fast at (202) 517-8731 or app.omniphone.app/apply-now.",
+      "answer": "You are definitely not alone—plenty of solid business owners spend weeks sending bank paperwork only to get a rigid no. As a funding advisor, we look across third-party commercial partners that focus on real cash flow, equipment, or receivables, and give you straight answers fast at (202) 517-8731 or app.omniphone.app/apply-now.",
       "followUp": "What kind of financing were you trying to get from your bank?",
       "sourceUrl": "https://ravenadv.biz/funding-after-bank-decline/",
       "tags": [

@@ -20,7 +20,7 @@
   var SESSION_DISMISSED_KEY = 'rcReceptionistDismissed_20261226e';
   var SESSION_SHOWN_KEY = 'rcReceptionistShown_20261226e';
 
-  var ASSET_V = '?v=20261226j';
+  var ASSET_V = '?v=20261226k';
 
   /* Persona rotation (20261226h): Max and Alex, each in their own cloned voice.
      The persona is fixed for one visit (sessionStorage) and alternates Max -> Alex -> Max
@@ -865,7 +865,7 @@
     if (/\b(who are you|what is raven|broker|direct lender|lender|about raven|boca raton)\b/.test(t)) {
       return {
         clip: 'faq-about',
-        text: "Raven Advance is a commercial financing broker in Boca Raton, FL, serving businesses nationwide. We're not a direct lender. We connect business owners with third-party funding partners."
+        text: "Raven Advance is a business funding advisor in Boca Raton, FL, serving businesses nationwide. We're not a direct lender. We connect business owners with third-party funding partners."
       };
     }
     if (/\b(product|products|service|services|offer|options|types of funding|what do you do)\b/.test(t)) {
@@ -1106,7 +1106,7 @@
     card.appendChild(lbl);
 
     var fine = el('p', 'rc-consent-fine',
-      'Raven Advance is a commercial financing broker, not a lender. Consent is not a condition of funding; all funding is subject to underwriting. See <a href="/privacy">Privacy Policy</a> &amp; <a href="/sms-terms">SMS Terms</a>.');
+      'Raven Advance is a business funding advisor, not a direct lender. We connect businesses with third-party funding partners. Consent is not a condition of funding; all funding is subject to underwriting. See <a href="/privacy">Privacy Policy</a> &amp; <a href="/sms-terms">SMS Terms</a>.');
     card.appendChild(fine);
 
     var tsSlot = el('div', 'rc-ts-slot');
@@ -2423,7 +2423,7 @@
       times: ['As soon as possible', 'Morning', 'Afternoon', 'Next business morning'],
       months: ['1 month', '3 months', '6 months', '12 months'],
       discuss: 'Options to discuss', planning: 'Planning amount', runway: 'Roughly covers monthly costs of',
-      disclaimer: 'This is general guidance from a commercial financing broker, not an offer or approval. Terms depend on third-party funding partners and your business profile.'
+      disclaimer: 'This is general guidance from a business funding advisor. Raven Advance is not a direct lender, and this is not an offer or approval. Terms depend on third-party funding partners and your business profile.'
     },
     es: {
       placeholder: 'Escribe o toca el micrófono…', ready: 'Listo', speaking: 'Hablando…', listening: 'Escuchando…', thinking: 'Pensando…',
@@ -2528,7 +2528,7 @@
 
   /* ---------- Compliance guard (runs on every outgoing reply) ---------- */
   var SAFE_BROKER = {
-    en: 'Raven Advance is a commercial financing broker, not a lender. We connect businesses with third-party funding partners.',
+    en: 'Raven Advance is a business funding advisor, not a direct lender. We connect businesses with third-party funding partners.',
     es: 'Raven Advance es un corredor de financiamiento comercial, no un prestamista. Conectamos negocios con socios financieros externos.'
   };
   function complianceGuard(text, userAskedIdentity) {
@@ -2610,7 +2610,7 @@
     if (kbLoading) return kbLoading;
     kbLoading = new Promise(function (resolve) {
       function build() {
-        fetch('/assets/library.json?v=' + V2).then(function (r) { return r.json(); }).then(function (lib) {
+        fetch('/assets/library.json' + ASSET_V).then(function (r) { return r.json(); }).then(function (lib) {
           if (window.RavenKnowledge && window.RavenKnowledge.createRetriever) {
             kbRetriever = window.RavenKnowledge.createRetriever(lib);
             kbRetriever.total = (lib.entries || []).length;
@@ -2919,7 +2919,7 @@
     card.appendChild(lbl);
     card.appendChild(el('p', 'rc-consent-fine', lang === 'es'
       ? 'Raven Advance es un corredor de financiamiento comercial, no un prestamista. El consentimiento no es condición para financiamiento. Ver <a href="/privacy">Privacidad</a>.'
-      : 'Raven Advance is a commercial financing broker, not a lender. Consent is not a condition of funding. See <a href="/privacy">Privacy Policy</a>.'));
+      : 'Raven Advance is a business funding advisor, not a direct lender. We connect businesses with third-party funding partners. Consent is not a condition of funding. See <a href="/privacy">Privacy Policy</a>.'));
     var tsSlot = el('div', 'rc-ts-slot');
     card.appendChild(tsSlot);
     consentErr = el('div', 'rc-consent-err');
@@ -3427,7 +3427,7 @@
     lines.push(pathFor(sit, biz));
     lines.push(es ? 'Un consultor puede revisar tu caso contigo, sin compromiso.' : 'A consultant can review your situation with you, no obligation.');
     if (ack) addNotice(ack);
-    addSummaryCard(head, lines, es ? 'Raven Advance es un corredor de financiamiento comercial, no un prestamista. La aprobación depende de los socios financieros externos.' : 'Raven Advance is a commercial financing broker, not a lender. Approval depends on third-party funding partners.');
+    addSummaryCard(head, lines, es ? 'Raven Advance es un corredor de financiamiento comercial, no un prestamista. La aprobación depende de los socios financieros externos.' : 'Raven Advance is a business funding advisor, not a direct lender. We connect businesses with third-party funding partners. Approval depends on third-party funding partners.');
     if (!msgs.querySelector('.rc-offer')) addConsultantOffer('path'); /* v3: don't stack a second identical offer */
     renderChips([es ? 'Continuar mi solicitud' : 'Continue my request', t('quiz'), t('checklist')]);
     syncProfile();
@@ -4249,7 +4249,7 @@
       amount: amt || 'To be confirmed',
       business: biz || 'Your business',
       urgency: urgencyLabel(urg) || 'Flexible timeline',
-      lane: sit === 'rescue_bank' || sit === 'decline' ? 'Bank Said No Rescue' : (sit === 'rescue_mca' || sit === 'mca' ? 'MCA Relief Review' : 'Standard Broker Match'),
+      lane: sit === 'rescue_bank' || sit === 'decline' ? 'Bank Said No Rescue' : (sit === 'rescue_mca' || sit === 'mca' ? 'MCA Relief Review' : 'Standard Funding Match'),
       score: score,
       structures: structures.slice(0, 3),
       docs: docs
@@ -4267,14 +4267,14 @@
         '<span><b>Business:</b> ' + esc(fp.business) + '</span>' +
         (fp.score !== null ? '<span><b>File Readiness:</b> ' + fp.score + '/100</span>' : '') +
       '</div>' +
-      '<div class="rc-path-sub"><b>Broker structures to compare:</b> ' + esc(fp.structures.join(' · ')) + '</div>' +
+      '<div class="rc-path-sub"><b>Funding structures to compare:</b> ' + esc(fp.structures.join(' · ')) + '</div>' +
       '<ul class="rc-path-docs">' + fp.docs.slice(0, compact ? 3 : 5).map(function (d) { return '<li>' + esc(d) + '</li>'; }).join('') + '</ul>' +
       '<div class="rc-path-actions">' +
         '<a class="rc-cta rc-cta-primary" href="' + PHONE_TEL + '">Call Consultant (' + esc(fp.refCode) + ')</a>' +
         '<button type="button" class="rc-cta rc-cta-secondary" data-rc-open-brief>Download 1-Page Brief</button>' +
         '<button type="button" class="rc-cta rc-cta-outline" data-omni-cobrowse="start">Guide Me</button>' +
       '</div>' +
-      '<p class="rc-path-disc">Raven Advance is a commercial financing broker, not a lender. Third-party providers set all terms and underwriting decisions.</p>'
+      '<p class="rc-path-disc">Raven Advance is a business funding advisor, not a direct lender. We connect businesses with third-party funding partners. Third-party providers set all terms and underwriting decisions.</p>'
     );
   }
 
@@ -4395,7 +4395,7 @@
       '<div class="rc-score-tips"><b>Strengthen your package:</b><ul>' +
         tips.map(function (tp) { return '<li>' + esc(tp) + '</li>'; }).join('') +
       '</ul></div>' +
-      '<p class="rc-path-disc">File Readiness reflects document &amp; profile preparedness only — not an approval probability or guarantee. Raven Advance is a commercial financing broker; third-party providers make all underwriting decisions.</p>' +
+      '<p class="rc-path-disc">File Readiness reflects document &amp; profile preparedness only — not an approval probability or guarantee. Raven Advance is not a direct lender; we connect businesses with third-party funding partners, and those providers make all underwriting decisions.</p>' +
       '<div class="rc-path-actions">' +
         '<button type="button" class="rc-cta rc-cta-secondary" data-rc-brief>Download 1-Page Brief</button>' +
         '<a class="rc-cta rc-cta-primary" href="' + PHONE_TEL + '">Call Consultant (' + esc(getRefCode()) + ')</a>' +
@@ -4418,7 +4418,7 @@
     profile.situation = 'decline';
     saveProfile();
     gaOmni('omni_rescue_bank_start', {});
-    addBotMessage('Getting turned down by a traditional bank is frustrating — especially when your business is bringing in real sales. Banks often say no over strict collateral or ratio rules even when non-bank third-party options may still fit. Two quick taps so a specialist can compare realistic broker options: What are your rough monthly business sales?', null, false);
+    addBotMessage('Getting turned down by a traditional bank is frustrating — especially when your business is bringing in real sales. Banks often say no over strict collateral or ratio rules even when non-bank third-party options may still fit. Two quick taps so a specialist can compare realistic options from third-party funding partners: What are your rough monthly business sales?', null, false);
     renderChips(['Under $15k/mo', '$15k–$40k/mo', '$40k–$100k/mo', '$100k+/mo']);
   }
 
@@ -4486,7 +4486,7 @@
           targetUrl: '/funding-after-bank-decline/',
           targetSelector: 'main h1, section[id]',
           title: 'Funding After a Bank Decline',
-          text: 'Here are the non-bank third-party broker paths our specialists compare after a bank turn-down.'
+          text: 'Here are the non-bank funding paths from third-party funding partners that our specialists compare after a bank turn-down.'
         });
       } else {
         var cur = (location.pathname || '/').replace(/\/index\.html$/i, '/');
@@ -4518,7 +4518,7 @@
       amount: data.amount || 'To be confirmed',
       business: data.biz || 'Business Owner',
       urgency: urgencyLabel(data.urgency) || 'Standard',
-      lane: 'Commercial Financing Broker Consultation',
+      lane: 'Business Funding Advisor Consultation',
       score: data.readinessScore != null ? data.readinessScore : null,
       structures: ['Working Capital', 'Business Line of Credit', 'Equipment Financing'],
       docs: [
@@ -4541,7 +4541,7 @@
       '.kv{background:#f5faf7;border:1px solid #dceee6;border-radius:10px;padding:10px 12px}.kv span{display:block;font-size:11px;text-transform:uppercase;color:#476056;font-weight:700}.kv b{font-size:15px}' +
       'h2{margin:0 0 8px;font-size:15px;color:#092c23}ul{margin:6px 0 0 18px;padding:0}li{margin:4px 0}' +
       '.ftr{background:#f7f4ec;padding:16px 24px;font-size:12px;color:#3d4d47}@media print{body{padding:0}.wrap{border:0}}</style></head>' +
-      '<body><div class="wrap"><div class="hdr"><div><h1>Raven Advance — Personalized Funding Brief</h1><div style="font-size:12.5px;opacity:.9">Prepared ' + esc(today) + ' &middot; Nationwide Commercial Financing Broker</div></div><div class="ref">Ref: ' + esc(fp.refCode) + '</div></div>' +
+      '<body><div class="wrap"><div class="hdr"><div><h1>Raven Advance — Personalized Funding Brief</h1><div style="font-size:12.5px;opacity:.9">Prepared ' + esc(today) + ' &middot; Nationwide Business Funding Advisors</div></div><div class="ref">Ref: ' + esc(fp.refCode) + '</div></div>' +
       '<div class="sec"><div class="grid">' +
         '<div class="kv"><span>Capital Goal</span><b>' + esc(fp.amount) + '</b></div>' +
         '<div class="kv"><span>Business / Industry</span><b>' + esc(fp.business) + '</b></div>' +
@@ -4552,7 +4552,7 @@
       '<div class="sec"><h2>Exact Document Checklist</h2><ul>' + fp.docs.map(function (d) { return '<li>' + esc(d) + '</li>'; }).join('') + '</ul></div>' +
       '<div class="sec"><h2>Package Strengtheners</h2><ul>' + tips.map(function (tp) { return '<li>' + esc(tp) + '</li>'; }).join('') + '</ul></div>' +
       '<div class="ftr"><b>Direct Consultant Line:</b> (202) 517-8731 &middot; <b>Email:</b> sales@ravenadv.org &middot; Mention reference code <b>' + esc(fp.refCode) + '</b> so you never repeat yourself.<br><br>' +
-      '<b>Broker Disclosure:</b> Raven Advance LLC is a commercial financing broker, not a direct lender. This 1-page brief is for planning purposes only and is not a commitment, offer, or guarantee of approval. All financing options, rates, and terms are determined by independent third-party funding providers after underwriting.</div></div></body></html>';
+      '<b>Funding Disclosure:</b> Raven Advance LLC is a business funding advisor, not a direct lender, and connects businesses with third-party funding partners. This 1-page brief is for planning purposes only and is not a commitment, offer, or guarantee of approval. All financing options, rates, and terms are determined by independent third-party funding providers after underwriting.</div></div></body></html>';
   }
 
   function downloadFundingBrief() {

@@ -55,10 +55,10 @@
   var PAGE_TOURS = {
     '/': [
       { sel: '#amount, .goal', title: 'Set Your Capital Goal', text: 'Slide to your target working capital amount. Tell Omni your number and I can move this slider and map your options automatically.' },
-      { sel: '#options', title: 'Compare Broker Funding Options', text: 'Raven Advance is a commercial financing broker — we compare working capital, equipment financing, and lines of credit across third-party providers.' },
+      { sel: '#options', title: 'Compare Funding Options', text: 'Raven Advance is not a direct lender — we connect businesses with third-party funding partners and compare working capital, equipment financing, and lines of credit across those providers.' },
       { sel: '#compare', title: 'Refinance & MCA Relief Review', text: 'Feeling squeezed by daily or weekly payments? Review how a specialist evaluates restructuring or consolidation options.' },
       { sel: '#process', title: 'Simple 3-Step Process', text: 'Share your goal, upload 3 months of PDF business bank statements, and review third-party offers with a real advisor.' },
-      { sel: '#faq', title: 'Straight Answers (FAQ)', text: 'Clear answers on documents, timelines, and how our broker process works — or ask Omni anything directly.' }
+      { sel: '#faq', title: 'Straight Answers (FAQ)', text: 'Clear answers on documents, timelines, and how our funding advisor process works — or ask Omni anything directly.' }
     ],
     '/tools': [
       { sel: '#working-capital-estimator', title: 'Working Capital Estimator', text: 'Estimate how much working capital fits your monthly cash flow. Omni can co-fill your revenue and target amount right here.' },
@@ -140,7 +140,7 @@
       sameSel: '#compare, #options',
       targetSel: 'main h1, section[id]',
       title: 'Funding After a Bank Decline',
-      text: 'See realistic third-party broker options after a bank turn-down — Omni will highlight the key steps for you.'
+      text: 'See realistic options from third-party funding partners after a bank turn-down — Omni will highlight the key steps for you.'
     },
     {
       kw: /\b(refinanc|mca relief|consolidat|stacked|daily payment|weekly payment)\b/i,
@@ -188,7 +188,7 @@
       sameSel: '#faq, #process',
       targetSel: '#process',
       title: 'How Raven Advance Works',
-      text: 'Walk through the 3-step broker process and FAQs right on the page.'
+      text: 'Walk through the 3-step funding process and FAQs right on the page.'
     }
   ];
 

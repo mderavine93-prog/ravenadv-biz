@@ -462,7 +462,8 @@
     var tag = document.createElement('span');
     tag.className = 'rc-cofill-tag';
     if (el.id) tag.setAttribute('data-for', el.id);
-    tag.innerHTML = '<span>Filled by Omni</span>';
+    var pn = (window.__ravenOmni && window.__ravenOmni.personaName) || 'Omni';
+    tag.innerHTML = '<span>Filled by ' + pn + '</span>';
     var undoBtn = document.createElement('button');
     undoBtn.type = 'button';
     undoBtn.className = 'rc-cofill-undo';

@@ -20,8 +20,42 @@
   var SESSION_DISMISSED_KEY = 'rcReceptionistDismissed_20261226e';
   var SESSION_SHOWN_KEY = 'rcReceptionistShown_20261226e';
 
-  var ASSET_V = '?v=20261226g';
-  var VOICE_BASE = '/assets/receptionist-voice/';
+  var ASSET_V = '?v=20261226h';
+
+  /* Persona rotation (20261226h): Max and Alex, each in their own cloned voice.
+     The persona is fixed for one visit (sessionStorage) and alternates Max -> Alex -> Max
+     on each new session (localStorage counter). ?persona=max|alex forces one (for checks). */
+  var SS_PERSONA = 'rcOmniPersona_v4h';
+  var LS_PERSONA_ROT = 'rcOmniPersonaRot_v4h';
+  var PERSONAS = {
+    max: { id: 'max', name: 'Max', greeting: 'Hey, this is Max with Raven Advance. How much capital do you need?' },
+    alex: { id: 'alex', name: 'Alex', greeting: 'Alex with Raven Advance here. How much could you use?' }
+  };
+  function pickPersona() {
+    var forced = null;
+    try { forced = (new URLSearchParams(location.search).get('persona') || '').toLowerCase(); } catch (e) {}
+    if (forced === 'max' || forced === 'alex') {
+      try { sessionStorage.setItem(SS_PERSONA, forced); } catch (e) {}
+      return forced;
+    }
+    try {
+      var saved = sessionStorage.getItem(SS_PERSONA);
+      if (saved === 'max' || saved === 'alex') return saved;
+    } catch (e) {}
+    var next = 'max';
+    try {
+      var n = parseInt(localStorage.getItem(LS_PERSONA_ROT) || '0', 10);
+      if (!isFinite(n) || n < 0) n = 0;
+      next = (n % 2 === 0) ? 'max' : 'alex';
+      localStorage.setItem(LS_PERSONA_ROT, String(n + 1));
+    } catch (e) {}
+    try { sessionStorage.setItem(SS_PERSONA, next); } catch (e) {}
+    return next;
+  }
+  var PERSONA = PERSONAS[pickPersona()];
+  var PERSONA_NAME = PERSONA.name;
+  var VOICE_BASE = '/assets/voice/' + PERSONA.id + '/';
+  try { document.documentElement.setAttribute('data-omni-persona', PERSONA.id); } catch (e) {}
 
   /* Phase 2 swappable engine configuration (default: 'guided') */
   if (typeof window.RAVEN_ASSISTANT_MODE === 'undefined') {
@@ -33,7 +67,7 @@
 
   var GREETING = {
     clip: 'greeting',
-    text: "Hey, I'm Omni, the assistant here. How much capital do you need?"
+    text: PERSONA.greeting
   };
 
   var BIRD_SVG =
@@ -154,6 +188,17 @@
   ];
 
   var STOP_RE = /^(stop|unsubscribe|opt[s-]*out|cancel|nevers*mind|nos*thanks?|nots+interested|don'?ts+contact(s+me)?|dos+nots+contact(s+me)?|leaves+mes+alone)|(don'?ts+contacts+me|dos+nots+contacts+me|nots+interested|leaves+mes+alone)/i;
+
+  function applyPersonaToPage() {
+    try {
+      var spans = document.querySelectorAll('.omni-help-talk span:not(.omni-eq)');
+      for (var i = 0; i < spans.length; i++) {
+        if (/Talk to Omni/.test(spans[i].textContent)) spans[i].textContent = 'Talk to ' + PERSONA_NAME;
+      }
+    } catch (e) {}
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', applyPersonaToPage);
+  else applyPersonaToPage();
 
   /* ---------------- State ---------------- */
   var data = {};
@@ -1634,7 +1679,7 @@
       needConsent: 'Please check the permission box before submitting.',
       badPhone: 'Please enter a phone number with at least 7 digits.', badEmail: 'That doesn’t look like an email. Try name@company.com.',
       exit: 'Before you go, want the free funding checklist?', exitYes: 'Get the checklist',
-      aiLabel: 'Omni · AI assistant', speedLabel: 'Playback speed', mute: 'Mute or unmute voice',
+      aiLabel: PERSONA_NAME + ' · AI assistant', speedLabel: 'Playback speed', mute: 'Mute or unmute voice',
       times: ['As soon as possible', 'Morning', 'Afternoon', 'Next business morning'],
       months: ['1 month', '3 months', '6 months', '12 months'],
       discuss: 'Options to discuss', planning: 'Planning amount', runway: 'Roughly covers monthly costs of',
@@ -1665,7 +1710,7 @@
       needConsent: 'Por favor marca la casilla de permiso antes de enviar.',
       badPhone: 'Escribe un número de teléfono con al menos 7 dígitos.', badEmail: 'Ese email no parece válido. Prueba nombre@empresa.com.',
       exit: 'Antes de irte, ¿quieres la lista de preparación gratis?', exitYes: 'Ver la lista',
-      aiLabel: 'Omni · Asistente de IA', speedLabel: 'Velocidad de reproducción', mute: 'Silenciar o activar la voz',
+      aiLabel: PERSONA_NAME + ' · Asistente de IA', speedLabel: 'Velocidad de reproducción', mute: 'Silenciar o activar la voz',
       times: ['Lo antes posible', 'En la mañana', 'En la tarde', 'Próxima mañana hábil'],
       months: ['1 mes', '3 meses', '6 meses', '12 meses'],
       discuss: 'Opciones para conversar', planning: 'Monto de planificación', runway: 'Cubre aproximadamente costos mensuales de',
@@ -2762,13 +2807,13 @@
     waveStage.appendChild(topBar);
 
     var bottomBar = el('div', 'rc-wave-bar rc-wave-bar-bottom');
-    bottomBar.appendChild(el('span', 'rc-wave-ai-label', "Omni · AI assistant"));
+    bottomBar.appendChild(el('span', 'rc-wave-ai-label', PERSONA_NAME + " · AI assistant"));
     waveStage.appendChild(bottomBar);
 
     /* Small launcher button */
     launcher = el('button', 'rc-launcher');
     launcher.type = 'button';
-    launcher.setAttribute('aria-label', "Talk to Me: open Omni, the Raven Advance AI assistant");
+    launcher.setAttribute('aria-label', "Talk to Me: open " + PERSONA_NAME + ", the Raven Advance AI assistant");
     launcher.classList.add('rc-pulse');
     launcher.innerHTML =
       '<span class="rc-launcher-icon">' + BIRD_SVG + '</span>' +
@@ -2785,7 +2830,7 @@
     var gHead = el('div', 'rc-greet-head');
     gHead.appendChild(el('div', 'rc-avatar', BIRD_SVG));
     gHead.appendChild(el('div', 'rc-greet-title',
-      '<div class="rc-greet-name">Omni</div>' +
+      '<div class="rc-greet-name">' + PERSONA_NAME + '</div>' +
       '<div class="rc-greet-sub">AI assistant &middot; Raven Advance</div>'));
     var gClose = el('button', 'rc-head-btn', '&times;');
     gClose.type = 'button';
@@ -2835,7 +2880,7 @@
     var head = el('div', 'rc-head');
     head.appendChild(el('div', 'rc-avatar', BIRD_SVG));
     head.appendChild(el('div', 'rc-head-text',
-      '<div class="rc-head-name">Omni</div>' +
+      '<div class="rc-head-name">' + PERSONA_NAME + '</div>' +
       '<div class="rc-head-sub">AI assistant &middot; Raven Advance</div>'));
 
     speakerBtn = el('button', 'rc-head-btn');
@@ -3102,7 +3147,7 @@
       stopSpeaking();
       a.onended = function () { offerGreetPlaying = false; };
       a.onerror = function () { offerGreetPlaying = false; };
-      a.src = VOICE_BASE + 'greeting.mp3' + ASSET_V;
+      a.src = VOICE_BASE + 'offer.mp3' + ASSET_V;
       try { a.playbackRate = speed; } catch (e) {}
       lastClipId = 'greeting';
       offerGreetPlayedAt = performance.now();
@@ -3794,7 +3839,9 @@
   }
 
   window.__ravenOmni = {
-    version: '20261226g',
+    version: '20261226h',
+    persona: PERSONA.id,
+    personaName: PERSONA_NAME,
     getRefCode: getRefCode,
     getVisitorData: function () {
       var snap = (!data || !Object.keys(data).length) ? loadState() : null;

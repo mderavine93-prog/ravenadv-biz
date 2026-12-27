@@ -20,12 +20,13 @@
   var SESSION_DISMISSED_KEY = 'rcReceptionistDismissed_20261226e';
   var SESSION_SHOWN_KEY = 'rcReceptionistShown_20261226e';
 
-  var ASSET_V = '?v=20261227n';
+  var ASSET_V = '?v=20261227o';
 
-  /* Persona rotation (20261226h): Max and Alex, each in their own cloned voice.
-     The persona is fixed for one visit (sessionStorage) and alternates Max -> Alex -> Max
-     on each new session (localStorage counter). ?persona=max|alex forces one (for checks). */
+  /* Dedicated rep (20261227o): randomly assign Max or Alex once, then lock that
+     exact rep for the visitor's entire journey (localStorage). Never rotate mid-conversation
+     or on a later visit from the same browser. ?persona=max|alex forces one (for checks). */
   var SS_PERSONA = 'rcOmniPersona_v4h';
+  var LS_PERSONA_LOCK = 'rcOmniPersonaLock_v1';
   var LS_PERSONA_ROT = 'rcOmniPersonaRot_v4h';
   var PERSONAS = {
     max: { id: 'max', name: 'Max', greeting: 'Hey, this is Max with Raven Advance. How much capital do you need?' },
@@ -39,16 +40,29 @@
       return forced;
     }
     try {
+      var locked = localStorage.getItem(LS_PERSONA_LOCK);
+      if (locked === 'max' || locked === 'alex') {
+        try { sessionStorage.setItem(SS_PERSONA, locked); } catch (e) {}
+        return locked;
+      }
+    } catch (e) {}
+    try {
       var saved = sessionStorage.getItem(SS_PERSONA);
-      if (saved === 'max' || saved === 'alex') return saved;
+      if (saved === 'max' || saved === 'alex') {
+        try { localStorage.setItem(LS_PERSONA_LOCK, saved); } catch (e) {}
+        return saved;
+      }
     } catch (e) {}
     var next = 'max';
     try {
-      var n = parseInt(localStorage.getItem(LS_PERSONA_ROT) || '0', 10);
-      if (!isFinite(n) || n < 0) n = 0;
-      next = (n % 2 === 0) ? 'max' : 'alex';
-      localStorage.setItem(LS_PERSONA_ROT, String(n + 1));
-    } catch (e) {}
+      var buf = new Uint32Array(1);
+      if (window.crypto && crypto.getRandomValues) crypto.getRandomValues(buf);
+      else buf[0] = Math.floor(Math.random() * 2);
+      next = (buf[0] % 2 === 0) ? 'max' : 'alex';
+    } catch (e) {
+      next = Math.random() < 0.5 ? 'max' : 'alex';
+    }
+    try { localStorage.setItem(LS_PERSONA_LOCK, next); } catch (e) {}
     try { sessionStorage.setItem(SS_PERSONA, next); } catch (e) {}
     return next;
   }
@@ -341,6 +355,9 @@
 
   function setStageStatus(mode) {
     stageMode = mode || 'idle';
+    if (callVisible && !callMicMuted) {
+      if (stageMode === 'speaking' || stageMode === 'listening' || stageMode === 'thinking') setCallState(stageMode);
+    }
     if (!waveStage) return;
     waveStage.classList.toggle('rc-speaking', stageMode === 'speaking');
     waveStage.classList.toggle('rc-listening', stageMode === 'listening');
@@ -1987,8 +2004,9 @@
     if (listening || vadBusy || isSpeakingNow || wavPlaying || wavActiveCount > 0 || document.hidden || ended) return;
     if (!handsFreeActive) return;
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      if (getSR()) { try { startListening(); } catch (e) {} }
-      else { goQuietMode(); setHandsFreeStatus('Mic unavailable','Open Type to continue.'); }
+      /* Never fall back to browser speech-to-text: that turns the call into a text chat. */
+      setCallState('listening');
+      setHandsFreeStatus('Mic unavailable', 'Microphone unavailable. Tap to try again, or use Show transcript.');
       return;
     }
     var beginWithStream = function (stream) {
@@ -1997,14 +2015,16 @@
       if (ctx && ctx.state === 'suspended') { try { ctx.resume(); } catch (e) {} }
       var ok = setupPcmCapture(stream);
       if (!ok) {
-        if (getSR()) { try { startListening(); } catch (e) {} }
-        else { goQuietMode(); setHandsFreeStatus('Mic unavailable','Open Type to continue.'); }
+        /* PCM capture failed. Stay in the live call and ask for another tap.
+           Do not start webkitSpeechRecognition, which only writes text into the chat. */
+        setCallState('listening');
+        setHandsFreeStatus('Tap to retry', 'Tap the microphone to start the live call.');
         return;
       }
       resetUtterance();
       vadBargeFrames = 0;
       pcmGateOpen = true;
-      setStageStatus('listening');
+      setStageStatus(isSpeakingNow ? 'speaking' : 'listening');
       setHandsFreeStatus('Listening', '');
     };
     if (micStreamLive()) {
@@ -2023,10 +2043,181 @@
     /* One shared AudioContext for playback + mic capture, unlocked inside the tap */
     ensureAudioContext();
   }
+  /* Dedicated live voice-call screen. Phone-call layout, transcript hidden by default. */
+  var callEl = null, callOrb = null, callStateEl = null, callNameEl = null, callCaptionEl = null;
+  var callMuteBtn = null, callInterruptBtn = null, callTranscript = null, callTranscriptOpen = false;
+  var callMicMuted = false, callState = 'connecting', callVisible = false;
+
+  function setCallState(state) {
+    callState = state || 'connecting';
+    if (!callEl) return;
+    callEl.setAttribute('data-state', callState);
+    var labels = {
+      connecting: lang === 'es' ? 'Conectando' : 'Connecting',
+      listening: lang === 'es' ? 'Escuchando' : 'Listening',
+      thinking: lang === 'es' ? 'Pensando' : 'Thinking',
+      speaking: lang === 'es' ? 'Hablando' : 'Speaking',
+      muted: lang === 'es' ? 'Silenciado' : 'Muted'
+    };
+    if (callStateEl) callStateEl.textContent = labels[callState] || labels.connecting;
+    if (callOrb) {
+      ['connecting', 'listening', 'thinking', 'speaking', 'muted'].forEach(function (k) {
+        callOrb.classList.toggle('is-' + k, k === callState);
+      });
+    }
+  }
+
+  function syncCallTranscript() {
+    if (!callTranscript || !msgs) return;
+    callTranscript.innerHTML = '';
+    var bubbles = msgs.querySelectorAll('.rc-bubble, .rc-notice');
+    for (var i = 0; i < bubbles.length; i++) {
+      var line = document.createElement('p');
+      line.textContent = bubbles[i].textContent || '';
+      callTranscript.appendChild(line);
+    }
+  }
+
+  function ensureCallScreen() {
+    if (callEl) return callEl;
+    callEl = el('div', 'rc-call');
+    callEl.setAttribute('role', 'dialog');
+    callEl.setAttribute('aria-modal', 'true');
+    callEl.setAttribute('aria-label', 'Live voice call');
+    callEl.hidden = true;
+
+    var top = el('div', 'rc-call-top');
+    callNameEl = el('div', 'rc-call-name', PERSONA_NAME);
+    var sub = el('div', 'rc-call-sub', 'Raven Advance');
+    top.appendChild(callNameEl);
+    top.appendChild(sub);
+
+    var stage = el('div', 'rc-call-stage');
+    callOrb = el('div', 'rc-call-orb');
+    callOrb.setAttribute('aria-hidden', 'true');
+    callOrb.innerHTML = '<span class="rc-call-ring"></span><span class="rc-call-core"></span>';
+    callStateEl = el('div', 'rc-call-state', 'Connecting');
+    callCaptionEl = el('div', 'rc-call-caption', '');
+    stage.appendChild(callOrb);
+    stage.appendChild(callStateEl);
+    stage.appendChild(callCaptionEl);
+
+    var controls = el('div', 'rc-call-controls');
+    callMuteBtn = el('button', 'rc-call-btn rc-call-mute', 'Mute');
+    callMuteBtn.type = 'button';
+    callMuteBtn.setAttribute('aria-pressed', 'false');
+    callInterruptBtn = el('button', 'rc-call-btn rc-call-interrupt', 'Tap to speak');
+    callInterruptBtn.type = 'button';
+    var endBtn = el('button', 'rc-call-btn rc-call-end', 'End Call');
+    endBtn.type = 'button';
+    controls.appendChild(callMuteBtn);
+    controls.appendChild(callInterruptBtn);
+    controls.appendChild(endBtn);
+
+    var foot = el('div', 'rc-call-foot');
+    var transcriptBtn = el('button', 'rc-call-link', 'Show transcript');
+    transcriptBtn.type = 'button';
+    var textBtn = el('button', 'rc-call-link', 'Switch to text');
+    textBtn.type = 'button';
+    foot.appendChild(transcriptBtn);
+    foot.appendChild(textBtn);
+
+    callTranscript = el('div', 'rc-call-transcript');
+    callTranscript.hidden = true;
+
+    callEl.appendChild(top);
+    callEl.appendChild(stage);
+    callEl.appendChild(controls);
+    callEl.appendChild(foot);
+    callEl.appendChild(callTranscript);
+    document.body.appendChild(callEl);
+
+    callMuteBtn.addEventListener('click', function () {
+      callMicMuted = !callMicMuted;
+      if (vadStream && vadStream.getAudioTracks) {
+        vadStream.getAudioTracks().forEach(function (t) { t.enabled = !callMicMuted; });
+      }
+      callMuteBtn.textContent = callMicMuted ? 'Unmute' : 'Mute';
+      callMuteBtn.setAttribute('aria-pressed', callMicMuted ? 'true' : 'false');
+      if (callMicMuted) setCallState('muted');
+      else setCallState(handsFreeActive ? 'listening' : 'connecting');
+    });
+
+    callInterruptBtn.addEventListener('click', function () {
+      ensureAudioContext();
+      unlockIosAudio();
+      if (isSpeakingNow || wavPlaying || wavActiveCount > 0 || vadBusy) {
+        stopSpeaking();
+        stopWavPlayback();
+        if (liveAbort) { try { liveAbort.abort(); } catch (e) {} liveAbort = null; }
+        vadBusy = false;
+      }
+      if (vadSpeechStarted && utterChunks.length) {
+        finishUtterance();
+        return;
+      }
+      pcmGateOpen = true;
+      if (!handsFreeActive) startHandsFreeMode();
+      else startVadCapture();
+      setCallState(callMicMuted ? 'muted' : 'listening');
+    });
+
+    endBtn.addEventListener('click', function () {
+      hideCallScreen();
+      closePanel();
+    });
+
+    transcriptBtn.addEventListener('click', function () {
+      callTranscriptOpen = !callTranscriptOpen;
+      callTranscript.hidden = !callTranscriptOpen;
+      transcriptBtn.textContent = callTranscriptOpen ? 'Hide transcript' : 'Show transcript';
+      if (callTranscriptOpen) syncCallTranscript();
+    });
+
+    textBtn.addEventListener('click', function () {
+      hideCallScreen();
+      if (handsFreeActive) goQuietMode();
+      if (panel) {
+        panel.classList.add('rc-open');
+        panel.classList.add('rc-drawer-open');
+        panel.classList.remove('rc-call-hidden');
+      }
+      if (launcher) launcher.classList.add('rc-hidden');
+      if (input) {
+        setTimeout(function () { try { input.focus({ preventScroll: true }); } catch (e) { input.focus(); } }, 60);
+      }
+    });
+    return callEl;
+  }
+
+  function showCallScreen() {
+    ensureCallScreen();
+    callVisible = true;
+    callEl.hidden = false;
+    callEl.classList.add('rc-call-open');
+    if (callNameEl) callNameEl.textContent = PERSONA_NAME;
+    if (panel) panel.classList.add('rc-call-hidden');
+    document.documentElement.classList.add('rc-in-call');
+    setCallState('connecting');
+  }
+
+  function hideCallScreen() {
+    callVisible = false;
+    if (callEl) {
+      callEl.hidden = true;
+      callEl.classList.remove('rc-call-open');
+    }
+    if (panel) panel.classList.remove('rc-call-hidden');
+    document.documentElement.classList.remove('rc-in-call');
+    callTranscriptOpen = false;
+    if (callTranscript) callTranscript.hidden = true;
+  }
+
   function startHandsFreeMode(initialPrompt) {
     primeCapture();
     unlockIosAudio();
     handsFreeActive = true;
+    showCallScreen();
     try { acquirePersistentMic().catch(function () {}); } catch (e) {}
     voiceMode = true;
     speakOn = true;
@@ -2036,11 +2227,42 @@
       try { openPanel('launcher'); } catch (e) {}
     }
     setHandsFreeStatus('Listening', 'Live Assistant connected — speak naturally.');
+    setCallState('listening');
     if (initialPrompt) {
       handleLiveInput(initialPrompt);
     } else {
+      /* Open the microphone right away; the assigned rep introduces itself without
+         making the call screen or microphone depend on the greeting finishing. */
       startVadCapture();
+      playCallIntroduction();
     }
+  }
+
+  var callIntroPlayed = false;
+  function playCallIntroduction() {
+    if (callIntroPlayed || lang !== 'en' || !handsFreeActive || isSpeakingNow) return;
+    if ((transcript || []).some(function (m) { return m && m.r === 'user'; })) return;
+    callIntroPlayed = true;
+    if (callCaptionEl) callCaptionEl.textContent = GREETING.text;
+    if (window.__omniOfferGreetStarted) return;
+    var timer = null;
+    function resumeListening() {
+      clearTimeout(timer);
+      if (!handsFreeActive) return;
+      resetUtterance();
+      preRoll = [];
+      preRollSamples = 0;
+      startVadCapture();
+      setCallState(callMicMuted ? 'muted' : 'listening');
+    }
+    speakClip(GREETING.clip, resumeListening);
+    var seq = speakSeq;
+    /* A stalled greeting must never leave the call unable to listen. */
+    timer = setTimeout(function () {
+      if (seq !== speakSeq || !isSpeakingNow) return;
+      stopSpeaking();
+      resumeListening();
+    }, 8000);
   }
 
   function goQuietMode() {
@@ -2054,6 +2276,7 @@
     if (liveAbort) { try { liveAbort.abort(); } catch (e) {} liveAbort = null; }
     setStageStatus('idle');
     setHandsFreeStatus('Quiet', '');
+    if (callVisible && !handsFreeActive) hideCallScreen();
   }
 
   // Keep the conversation moving without asking twice or starting an application for someone.
@@ -2361,7 +2584,7 @@
     var text = String(raw || '').trim();
     if (!text) return;
     if (input) input.value = '';
-    if (handsFreeActive && pcmGateOpen) goQuietMode();
+    /* Typed or dictated text during a live call must not drop the call into quiet text chat. */
     stopSpeaking(); /* barge-in: any new visitor turn stops playback */
     if (/\b\d{3}[- ]?\d{2}[- ]?\d{4}\b|\b\d{2}-\d{7}\b|\b(?:routing|account|tax id|ssn|ein)\s*(?:number|#|is|:)?\s*\d/i.test(text)) {
       showApplication();
@@ -2640,8 +2863,10 @@
         } else {
           renderChips(null);
           var alreadyGreeted = offerGreetingActive() || window.__omniOfferGreetStarted;
-          addBotMessage(GREETING.text, alreadyGreeted ? null : GREETING.clip, mode === 'talk');
-          if (alreadyGreeted && mode === 'talk') { stopSpeaking(); if(isLiveMode()) startHandsFreeMode(); else startListening(); }
+          /* Live call starts immediately. startHandsFreeMode plays the assigned rep's
+             introduction alongside microphone capture, with a watchdog if audio stalls. */
+          addBotMessage(GREETING.text, (mode === 'talk' || alreadyGreeted) ? null : GREETING.clip, false);
+          if (mode === 'talk') { stopSpeaking(); if (isLiveMode()) startHandsFreeMode(); else startListening(); }
         }
         var rg0 = returningGreeting();
         if (rg0) addNotice(rg0);
@@ -3057,6 +3282,7 @@
     if (transcript.length > 80) transcript = transcript.slice(-80);
   }
   function setCaption(text) {
+    if (callCaptionEl && text) callCaptionEl.textContent = text;
     if (captionEl) captionEl.textContent = text || '';
     if (capText && text && text !== '…') capText.textContent = text;
   }
@@ -3914,7 +4140,7 @@
       '<span class="rc-launcher-icon">' + BIRD_SVG + '</span>' +
       '<span class="rc-launcher-label">Talk to Live Assistant</span>' +
       '<span class="rc-launcher-dot" aria-hidden="true"></span>';
-    launcher.addEventListener('click', function () { openPanel('launcher'); });
+    launcher.addEventListener('click', function () { openPanel('talk'); });
     document.body.appendChild(launcher);
 
     /* Slide-up greeting card */

@@ -67,7 +67,7 @@
 
   var GREETING = {
     clip: 'greeting',
-    text: PERSONA.greeting
+    text: 'Hi, I’m ' + PERSONA_NAME + ', Raven’s AI assistant. How much working capital are you looking to put to use for your business today?'
   };
 
   var BIRD_SVG =
@@ -894,6 +894,7 @@
 
   function renderChips(list) {
     chips.innerHTML = '';
+    if (lang === 'en' && !flow && !ended && stepIndex < 5 && list === STEPS[stepIndex].chips) return;
     if (!list || !list.length || ended) return;
     list.forEach(function (label) {
       var b = el('button', 'rc-chip', esc(label));
@@ -1279,6 +1280,7 @@
 
     data[st.key] = text;
     stepIndex++;
+    while (stepIndex < 5 && data[STEPS[stepIndex].key]) stepIndex++;
     syncProfile();
     var ack = warmAck(st.key, text);
     if (st.key === 'amount' && !data.urgency && !triageStage) {
@@ -1433,7 +1435,68 @@
     handleGuidedInputV2(text);
   }
 
+  // Keep facts volunteered together. Only advance through business questions.
+  function fundingFacts(text, key) {
+    var facts = {};
+    var amount = /(?:^|(?:need|want|seeking|looking for|borrow|use|actually|make that)\s+)(?:about |around |roughly )?(\$?\d[\d,]*(?:\.\d+)?\s*(?:k|thousand|million)?)(?=\s|[.!?,]|$)/i.exec(text);
+    var revenue = /(\$?\d[\d,]*(?:\.\d+)?\s*(?:k|thousand|million)?)\s*(?:per month|a month|monthly|\/mo\b)/i.exec(text);
+    if (revenue) facts.rev = revenue[1].trim();
+    if (amount && (!revenue || amount.index + amount[0].length <= revenue.index) &&
+        !/^\s*(years?|months?|weeks?|days?|trucks?|employees?)\b/i.test(text.slice(amount.index + amount[0].length)) &&
+        (key === 'amount' || amount.index > 0 || /need|want|actually|make that/i.test(amount[0]))) {
+      facts.amount = amount[1].trim();
+    }
+    var industry = /\b(roofing|trucking|construction|landscaping|restaurant|dental practice|medical practice|HVAC|plumbing|retail|law firm|auto repair)\b/i.exec(text);
+    var use = /\b(payroll|inventory|materials|equipment|expansion|truck repairs?|supplies|rent)\b/i.exec(text);
+    var age = /\b(\d+(?:\.\d+)?\s*(?:years?|months?))\b/i.exec(text);
+    if (industry) facts.biz = industry[1];
+    if (use) facts.use = use[1];
+    if (age && (key === 'time' || /in business|operating|in operation|been open|running for/i.test(text))) facts.time = age[1];
+    return facts;
+  }
+
+  function conversationalTurn(text) {
+    if (lang !== 'en' || ended || flow || stepIndex >= 5 || isConsultantAsk(text)) return false;
+    if (/\b(?:upload|send|attach|provide)\b.*\bstatements?\b|^(?:i want to |let me |how do i )?(?:apply|start (?:the |my )?application)(?: now)?[?.!]?$/i.test(text)) {
+      showApplication();
+      return true;
+    }
+    if (isQuestionLike(text) || isChipAnswer(text) || /@|[\d-]{9,}|\b(?:ssn|routing|account number)\b/i.test(text)) return false;
+    var key = STEPS[stepIndex].key;
+    var facts = fundingFacts(text, key);
+    if (key === 'rev' && /^\$?[\d,]+(?:\.\d+)?\s*(?:k|thousand|million)?$/i.test(text)) facts.rev = text;
+    if (!Object.keys(facts).length) return false;
+    Object.keys(facts).forEach(function (field) { data[field] = facts[field]; });
+    var urgency = detectUrgencyInText(text);
+    if (urgency) setUrgency(urgency);
+    triageStage = 'done';
+    syncProfile();
+    while (stepIndex < 5 && data[STEPS[stepIndex].key]) stepIndex++;
+    renderChips(null);
+    var summary = facts.amount ? facts.amount : '';
+    if (facts.use) summary += (summary ? ' for ' : 'For ') + facts.use;
+    if (stepIndex === 5) { showApplication(); addBotMessage("If you’d prefer a callback, what’s your name?", null, false); }
+    else {
+      var prompt = stepIndex === 0 ? { text: 'How much are you looking for?', clip: 'greeting' } : stepPrompt(STEPS[stepIndex]);
+      addBotMessage((summary ? summary + '. ' : '') + prompt.text, prompt.clip, true);
+    }
+    updateFundingPath();
+    triggerLiveCofill();
+    return true;
+  }
+
+  function showApplication() {
+    addBotMessage('Open the secure application below. Review your details there and use the document upload for your business bank statements. Please keep statements and account numbers out of this chat.', null, false);
+    var link = el('a', 'rc-chip', 'Open secure application');
+    link.href = APPLY_URL;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    msgs.appendChild(link);
+    scrollDown();
+  }
+
   function handleGuidedInputV2(text) {
+    if (conversationalTurn(text)) { saveState(); return; }
     if (flow === 'callback') { handleCallback(text); saveState(); return; }
     if (flow === 'score') { handleReadinessScore(text); saveState(); return; }
     if (flow === 'rescue_bank') { handleRescueBank(text); saveState(); return; }
@@ -1565,7 +1628,7 @@
           addBotMessage(ES_GREETING, null, false);
           if (mode === 'talk') setTimeout(startListening, 300);
         } else {
-          renderChips(openingChips());
+          renderChips(null);
           addBotMessage(GREETING.text, offerGreetingActive() ? null : GREETING.clip, mode === 'talk');
         }
         var rg0 = returningGreeting();
@@ -2985,7 +3048,10 @@
       });
       toolbar.appendChild(b);
     });
-    panel.appendChild(toolbar);
+    var toolsMenu = el('details', 'rc-tools-menu');
+    toolsMenu.appendChild(el('summary', '', lang === 'es' ? 'Herramientas' : 'Tools'));
+    toolsMenu.appendChild(toolbar);
+    panel.appendChild(toolsMenu);
 
     var inputRow = el('form', 'rc-inputrow');
     inputRow.addEventListener('submit', function (e) {
@@ -3106,11 +3172,31 @@
     var go = el('button', 'rc-offer-cue-btn', 'Talk to Me');
     go.type = 'button';
     go.addEventListener('click', function () { openPanel('offer'); });
+    var reply = el('form', 'rc-quick-reply');
+    reply.style.cssText = 'display:flex;width:100%;gap:6px';
+    var field = el('input');
+    field.placeholder = 'Type your answer…';
+    field.setAttribute('aria-label', 'Reply to ' + PERSONA_NAME);
+    field.style.cssText = 'min-width:0;flex:1;font-size:16px;padding:8px';
+    var send = el('button', 'rc-chip', 'Send');
+    send.type = 'submit';
+    reply.appendChild(field);
+    reply.appendChild(send);
+    reply.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var answer = field.value.trim();
+      if (!answer) return;
+      field.value = '';
+      openPanel('type');
+      handleUserInput(answer);
+    });
+    if (lang === 'en') offerCue.appendChild(reply);
     offerCue.appendChild(go);
     var x = el('button', 'rc-offer-cue-x', '&times;');
     x.type = 'button';
     x.setAttribute('aria-label', 'Dismiss');
     x.addEventListener('click', function () {
+      stopSpeaking();
       hideOfferCue();
       try { sessionStorage.setItem(SS_OFFER_DONE, '1'); } catch (e) {}
     });
@@ -3137,7 +3223,11 @@
       go.hidden = true;
       c.classList.remove('rc-offer-cue-spoken');
     }
-    go.textContent = es ? 'H\u00e1blame' : 'Talk to Me';
+    if (!es) {
+      txt.textContent = GREETING.text;
+      go.hidden = false;
+    }
+    go.textContent = es ? 'Háblame' : 'Talk to Me';
     c.classList.add('rc-open');
   }
   function playOfferGreeting() {
@@ -3147,14 +3237,14 @@
       stopSpeaking();
       a.onended = function () { offerGreetPlaying = false; };
       a.onerror = function () { offerGreetPlaying = false; };
-      a.src = VOICE_BASE + 'offer.mp3' + ASSET_V;
+      a.src = VOICE_BASE + (lang === 'en' ? 'greeting.mp3' : 'offer.mp3') + ASSET_V;
       try { a.playbackRate = speed; } catch (e) {}
       lastClipId = 'greeting';
       offerGreetPlayedAt = performance.now();
       offerGreetPlaying = true;
       var p = a.play();
       if (p && typeof p.then === 'function') {
-        p.then(function () { try { window.__omniOfferGreetStarted = true; } catch (e) {} })
+        p.then(function () { offerTapSeen = true; try { sessionStorage.setItem(SS_OFFER_DONE, '1'); window.__omniOfferGreetStarted = true; } catch (e) {} })
          .catch(function () { offerGreetPlaying = false; });
       }
     } catch (e) { offerGreetPlaying = false; }
@@ -3167,7 +3257,7 @@
     return false;
   }
   function onFirstTap(e) {
-    if (offerTapSeen) return;
+    if (offerTapSeen || offerGreetPlaying) return;
     if (offerSuppressedPage() || offerDone()) { offerTapSeen = true; return; }
     if (isExcludedTapTarget(e.target)) return;
     offerTapSeen = true;
@@ -3175,6 +3265,7 @@
     offerCueTimer = setTimeout(function () {
       offerCueTimer = null;
       if (offerDone()) return;
+      if (document.hidden || offerGreetPlaying || document.activeElement.matches('input,textarea,select,[contenteditable]')) return;
       showOfferCue('offer');
       playOfferGreeting();
       try { sessionStorage.setItem(SS_OFFER_DONE, '1'); } catch (x) {}
@@ -3195,14 +3286,16 @@
         openPanel('help-bar');
       });
     });
-    if (offerSuppressedPage()) return;
+    if (offerSuppressedPage() || loadState()) return;
     document.addEventListener('pointerdown', onFirstTap, { capture: true, passive: true });
     document.addEventListener('click', onFirstTap, { capture: true, passive: true });
     if (!offerDone()) {
       offerVisualTimer = setTimeout(function () {
         offerVisualTimer = null;
         if (offerTapSeen || offerDone()) return;
+        if (document.hidden || document.activeElement.matches('input,textarea,select,[contenteditable]')) return;
         showOfferCue('visual');
+        if (lang === 'en' && !loadState()) playOfferGreeting();
       }, 2000);
     }
   }

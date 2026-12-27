@@ -596,6 +596,7 @@
 
   /* ---------------- Voice Playback (Guided MP3 + Live Streamed PCM/MP3) ---------------- */
   function stopSpeaking() {
+    offerGreetPlaying = false;
     if (typeof stopWavPlayback === 'function') stopWavPlayback();
     speakSeq++;
     isSpeakingNow = false;
@@ -639,7 +640,7 @@
         isSpeakingNow = false;
         setStageStatus(listening ? 'listening' : 'idle');
       }
-      if (onDone) onDone();
+      if (mySeq === speakSeq && onDone) onDone();
     }
 
     isSpeakingNow = true;
@@ -1820,6 +1821,10 @@
       showApplication();
       return;
     }
+    if (/app\.omniphone\.app\/apply\//i.test(text)) {
+      showStatementPortal();
+      return;
+    }
     addUserMessage(text);
     lastUserAskedIdentity = askedIdentity(text);
 
@@ -1829,6 +1834,11 @@
       return;
     }
 
+    if (/\b(?:upload|attach|send|share|provide|submit|add|where|how)\b.*\b(?:statements?|documents?|bank PDFs?)\b|\b(?:statements?|documents?)\b.*\b(?:upload|attach|send|ready)\b/i.test(text)) {
+      showStatementPortal();
+      saveState();
+      return;
+    }
     if (detectSpanish(text) && lang !== 'es') setLang('es', 'auto');
 
     if (isLiveMode()) {
@@ -1916,8 +1926,18 @@
     return true;
   }
 
+  function showStatementPortal() {
+    addBotMessage('Already have a Raven portal link? Open that link so your files go to the right application. Otherwise, start below. Choose “Upload bank statements” on step one, then “Choose files” to add a PDF or clear photos. Keep statements and private links out of chat.', null, false);
+    var link = el('a', 'rc-cta rc-cta-primary', 'Start secure document portal');
+    link.href = 'https://app.omniphone.app/apply-now';
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    msgs.appendChild(link);
+    scrollDown();
+  }
+
   function showApplication() {
-    addBotMessage('Start with your legal business name and address. Keep this chat open if you have questions. Use only the application’s secure upload for bank statements. Keep account numbers and tax IDs out of chat.', null, false);
+    addBotMessage('Start with your legal business name and address. Keep this chat open if you have questions. For bank statements, ask me how to upload. Keep account numbers and tax IDs out of chat.', null, false);
     var link = el('a', 'rc-cta rc-cta-primary', 'Open secure application');
     link.href = APPLY_URL;
     link.target = '_blank';
@@ -2032,6 +2052,7 @@
     gaEvent('receptionist_open', { trigger: mode || 'launcher' });
     gaOmni('omni_open', { trigger: mode || 'launcher' });
 
+    if (mode === 'talk') ensureAudioContext();
     var wantSpeak = preferredSpeak();
     if (mode === 'talk') {
       voiceMode = true;
@@ -3633,6 +3654,16 @@
     });
     if (lang === 'en') offerCue.appendChild(reply);
     offerCue.appendChild(go);
+    if (lang === 'en') {
+      var listen = el('button', 'rc-chip', 'Hear ' + PERSONA_NAME);
+      listen.type = 'button';
+      listen.addEventListener('click', function () {
+        if (offerGreetPlaying) { offerTapSeen = true; stopSpeaking(); listen.textContent = 'Hear ' + PERSONA_NAME; return; }
+        ensureAudioContext();
+        playOfferGreeting(listen);
+      });
+      offerCue.appendChild(listen);
+    }
     var x = el('button', 'rc-offer-cue-x', '&times;');
     x.type = 'button';
     x.setAttribute('aria-label', 'Dismiss');
@@ -3669,24 +3700,34 @@
       txt.textContent = GREETING.text;
       go.hidden = false;
     }
-    go.textContent = es ? 'Háblame' : 'Talk to Me';
+    go.textContent = es ? 'Háblame' : 'Talk to ' + PERSONA_NAME;
     c.classList.add('rc-open');
   }
-  function playOfferGreeting() {
-    if (!preferredSpeak()) return;
+  function playOfferGreeting(control) {
+    if (!control && !preferredSpeak()) return;
+    ensureAudioContext();
+    var label = control || (offerCue && offerCue.querySelector('button.rc-chip[type="button"]'));
+    function resetLabel() { if (label) label.textContent = 'Hear ' + PERSONA_NAME; }
     try {
       var a = ensurePlaybackElement();
       stopSpeaking();
-      a.onended = function () { offerGreetPlaying = false; };
-      a.onerror = function () { offerGreetPlaying = false; };
+      a.onended = function () { offerGreetPlaying = false; resetLabel(); };
+      a.onerror = function () { offerGreetPlaying = false; resetLabel(); };
       a.src = VOICE_BASE + (lang === 'en' ? 'greeting.mp3' : 'offer.mp3') + ASSET_V;
       try { a.playbackRate = speed; } catch (e) {}
       lastClipId = 'greeting';
-      offerGreetPlayedAt = performance.now();
+      offerGreetPlayedAt = 0;
       offerGreetPlaying = true;
       var p = a.play();
       if (p && typeof p.then === 'function') {
-        p.then(function () { offerTapSeen = true; try { sessionStorage.setItem(SS_OFFER_DONE, '1'); window.__omniOfferGreetStarted = true; } catch (e) {} })
+        p.then(function () {
+          if (!offerGreetPlaying || a.paused || (playbackSource && audioCtx && audioCtx.state !== 'running')) {
+            offerGreetPlaying = false;
+            return;
+          }
+          offerGreetPlayedAt = performance.now();
+          if (label) label.textContent = "Pause " + PERSONA_NAME;
+          offerTapSeen = true; try { sessionStorage.setItem(SS_OFFER_DONE, '1'); window.__omniOfferGreetStarted = true; } catch (e) {} })
          .catch(function () { offerGreetPlaying = false; });
       }
     } catch (e) { offerGreetPlaying = false; }

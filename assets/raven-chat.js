@@ -12,7 +12,7 @@
 
   var LEAD_ENDPOINT = 'https://app.omniphone.app/funding/contact-lead';
   var TURNSTILE_SITEKEY = '0x4AAAAAAHCiGUukl1nM3Vae';
-  var APPLY_URL = 'https://app.omniphone.app/apply-now';
+  var APPLY_URL = '/apply';
   var CHECKLIST_URL = 'https://ravenadv.biz/assets/ravenadv-funding-readiness-checklist.pdf';
   var PHONE_DISPLAY = '(202) 517-8731';
   var PHONE_TEL = 'tel:+12025178731';
@@ -20,7 +20,7 @@
   var SESSION_DISMISSED_KEY = 'rcReceptionistDismissed_20261226e';
   var SESSION_SHOWN_KEY = 'rcReceptionistShown_20261226e';
 
-  var ASSET_V = '?v=20261226h';
+  var ASSET_V = '?v=20261226i';
 
   /* Persona rotation (20261226h): Max and Alex, each in their own cloned voice.
      The persona is fixed for one visit (sessionStorage) and alternates Max -> Alex -> Max
@@ -59,10 +59,10 @@
 
   /* Phase 2 swappable engine configuration (default: 'guided') */
   if (typeof window.RAVEN_ASSISTANT_MODE === 'undefined') {
-    window.RAVEN_ASSISTANT_MODE = 'guided';
+    window.RAVEN_ASSISTANT_MODE = 'live';
   }
   if (typeof window.RAVEN_ASSISTANT_ENDPOINT === 'undefined') {
-    window.RAVEN_ASSISTANT_ENDPOINT = '';
+    window.RAVEN_ASSISTANT_ENDPOINT = 'https://voice.ravenadv.biz/api/chat';
   }
 
   var GREETING = {
@@ -596,6 +596,7 @@
 
   /* ---------------- Voice Playback (Guided MP3 + Live Streamed PCM/MP3) ---------------- */
   function stopSpeaking() {
+    if (typeof stopWavPlayback === 'function') stopWavPlayback();
     speakSeq++;
     isSpeakingNow = false;
     if (liveAbort) {
@@ -1304,47 +1305,379 @@
     addBotMessage((ack ? ack + ' ' : '') + nextV.text, nextV.clip, true);
   }
 
-  /* Phase 2 live OmniBrain streaming engine (active only when RAVEN_ASSISTANT_MODE === 'live' & endpoint configured) */
-  function handleLiveInput(text) {
-    stopSpeaking();
-    renderChips(null);
-    var mySeq = ++speakSeq;
-    setStageStatus('thinking');
+  /* ======================================================================
+     Phase B Live Sidecar Engine (https://voice.ravenadv.biz)
+     - Real SSE streaming (transcript, meta, sentence, audio WAV, done)
+     - Continuous Hands-Free Voice Loop with Web Audio VAD (~1.25s silence)
+     - Instant Voice Barge-In (speaking or tapping cancels playback & SSE)
+     - Autonomous Co-Browse Actions (open_apply, fill_fields, spotlight_field,
+       ready_to_sign, sign_and_submit, offer_rescue_ticket)
+     - Fire-and-forget Visit & Funnel Beacons (/api/visit)
+     ====================================================================== */
+  var SIDECAR_BASE = 'https://voice.ravenadv.biz';
+  var wavQueue = [];
+  var wavPlaying = false;
+  var wavSource = null;
+  var handsFreeActive = false;
+  var vadStream = null;
+  var vadRecorder = null;
+  var vadChunks = [];
+  var vadRaf = 0;
+  var vadCtx = null;
+  var vadAnalyser = null;
+  var vadData = null;
+  var vadSpeechStarted = false;
+  var vadSilenceStart = 0;
+  var vadBargeFrames = 0;
+  var vadBusy = false;
+
+  function getVisitorUid() {
+    try {
+      var id = localStorage.getItem('raven_visitor_uid');
+      if (!id) {
+        id = 'v-' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+        localStorage.setItem('raven_visitor_uid', id);
+      }
+      return id;
+    } catch (e) { return liveSessionId; }
+  }
+
+  function sendVisitBeacon(eventName, meta) {
+    try {
+      fetch(SIDECAR_BASE + '/api/visit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        keepalive: true,
+        body: JSON.stringify({
+          sessionId: liveSessionId,
+          visitorId: getVisitorUid(),
+          pagePath: location.pathname || '/',
+          referrer: document.referrer || '',
+          event: eventName || 'page_view',
+          meta: meta || {}
+        })
+      }).catch(function () {});
+    } catch (e) {}
+  }
+
+  // Fire page_view beacon once on load
+  setTimeout(function () { sendVisitBeacon('page_view', { persona: PERSONA.id }); }, 250);
+
+  function setHandsFreeStatus(label, caption) {
+    if (window.RavenApply && typeof window.RavenApply.syncVoiceUi === 'function') {
+      window.RavenApply.syncVoiceUi(handsFreeActive, label, caption);
+    }
+    var pill = document.getElementById('rcLiveStatePill');
+    if (pill) pill.textContent = label;
+    if (caption) setCaption(caption);
+  }
+
+  function stopWavPlayback() {
+    wavQueue = [];
+    wavPlaying = false;
+    if (wavSource) {
+      try { wavSource.onended = null; wavSource.stop(0); } catch (e) {}
+      try { wavSource.disconnect(); } catch (e) {}
+      wavSource = null;
+    }
+    isSpeakingNow = false;
+  }
+
+  function base64ToArrayBuffer(b64) {
+    var bin = atob(b64);
+    var len = bin.length;
+    var bytes = new Uint8Array(len);
+    for (var i = 0; i < len; i++) bytes[i] = bin.charCodeAt(i);
+    return bytes.buffer;
+  }
+
+  function pumpWavQueue(mySeq) {
+    if (mySeq !== speakSeq) { stopWavPlayback(); return; }
+    if (wavPlaying) return;
+    wavQueue.sort(function (a, b) { return a.index - b.index; });
+    var next = wavQueue.shift();
+    if (!next) {
+      isSpeakingNow = false;
+      if (handsFreeActive && speakOn && !vadBusy) {
+        setStageStatus('listening');
+        setHandsFreeStatus('Listening', 'Listening — speak naturally.');
+        startVadCapture();
+      } else {
+        setStageStatus('idle');
+      }
+      return;
+    }
+    wavPlaying = true;
+    isSpeakingNow = true;
+    setStageStatus('speaking');
+    setHandsFreeStatus(PERSONA_NAME + ' Speaking', next.text || '');
     startWaveLoop();
 
-    liveHistory.push({ role: 'user', content: text });
-    if (liveHistory.length > 16) liveHistory = liveHistory.slice(-16);
+    var doneOne = function () {
+      wavPlaying = false;
+      wavSource = null;
+      pumpWavQueue(mySeq);
+    };
+
+    try {
+      var ctx = ensureAudioContext();
+      var ab = base64ToArrayBuffer(next.audioBase64);
+      ctx.decodeAudioData(ab, function (audioBuf) {
+        if (mySeq !== speakSeq) { stopWavPlayback(); return; }
+        var src = ctx.createBufferSource();
+        src.buffer = audioBuf;
+        src.connect(playbackAnalyser || ctx.destination);
+        wavSource = src;
+        src.onended = doneOne;
+        src.start(0);
+      }, function () {
+        // Fallback to HTMLAudioElement if decodeAudioData fails
+        try {
+          var a = new Audio('data:' + (next.mimeType || 'audio/wav') + ';base64,' + next.audioBase64);
+          a.onended = doneOne;
+          a.onerror = doneOne;
+          a.play().catch(doneOne);
+        } catch (e) { doneOne(); }
+      });
+    } catch (e) {
+      doneOne();
+    }
+  }
+
+  function enqueueWavBase64(b64, index, mimeType, mySeq, text) {
+    if (!b64 || !speakOn || mySeq !== speakSeq) return;
+    wavQueue.push({ audioBase64: b64, index: typeof index === 'number' ? index : wavQueue.length, mimeType: mimeType || 'audio/wav', text: text || '' });
+    pumpWavQueue(mySeq);
+  }
+
+  function stopHandsFreeVad() {
+    if (vadRaf) { cancelAnimationFrame(vadRaf); vadRaf = 0; }
+    vadSpeechStarted = false;
+    vadSilenceStart = 0;
+    vadBargeFrames = 0;
+    if (vadRecorder && vadRecorder.state !== 'inactive') {
+      try { vadRecorder.onstop = null; vadRecorder.stop(); } catch (e) {}
+    }
+    vadRecorder = null;
+    if (vadStream) {
+      try { vadStream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
+      vadStream = null;
+    }
+    if (vadCtx) {
+      try { vadCtx.close(); } catch (e) {}
+      vadCtx = null;
+    }
+    vadAnalyser = null;
+    vadData = null;
+  }
+
+  function startVadCapture() {
+    if (!handsFreeActive || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
+      if (handsFreeActive && getSR()) { try { startListening(); } catch (e) {} }
+      return;
+    }
+    if (vadRecorder && vadRecorder.state === 'recording') return;
+
+    var beginWithStream = function (stream) {
+      if (!handsFreeActive) return;
+      vadStream = stream;
+      if (!vadCtx) {
+        var AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) {
+          vadCtx = new AC();
+          var src = vadCtx.createMediaStreamSource(stream);
+          vadAnalyser = vadCtx.createAnalyser();
+          vadAnalyser.fftSize = 1024;
+          src.connect(vadAnalyser);
+          vadData = new Uint8Array(vadAnalyser.fftSize);
+        }
+      }
+      vadChunks = [];
+      vadSpeechStarted = false;
+      vadSilenceStart = 0;
+      vadBargeFrames = 0;
+
+      var mime = MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+        ? 'audio/webm;codecs=opus'
+        : (MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : '');
+      try {
+        vadRecorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+      } catch (e) {
+        if (getSR()) startListening();
+        return;
+      }
+      vadRecorder.ondataavailable = function (ev) {
+        if (ev.data && ev.data.size > 0) vadChunks.push(ev.data);
+      };
+      vadRecorder.onstop = function () {
+        var blob = vadChunks.length ? new Blob(vadChunks, { type: mime || 'audio/webm' }) : null;
+        vadChunks = [];
+        if (blob && blob.size > 1600 && vadSpeechStarted && handsFreeActive) {
+          handleLiveInput('', blob, mime || 'audio/webm');
+        } else if (handsFreeActive && !isSpeakingNow && !vadBusy) {
+          setTimeout(startVadCapture, 250);
+        }
+      };
+      vadRecorder.start(200);
+      setStageStatus('listening');
+      setHandsFreeStatus('Listening', 'Listening — speak naturally.');
+
+      var monitor = function () {
+        if (!handsFreeActive) return;
+        vadRaf = requestAnimationFrame(monitor);
+        if (!vadAnalyser || !vadData) return;
+        vadAnalyser.getByteTimeDomainData(vadData);
+        var sum = 0;
+        for (var i = 0; i < vadData.length; i++) {
+          var v = (vadData[i] - 128) / 128;
+          sum += v * v;
+        }
+        var rms = Math.sqrt(sum / vadData.length);
+        var now = performance.now();
+
+        // Instant Voice Barge-In while Max/Alex is speaking
+        if (isSpeakingNow || wavPlaying) {
+          if (rms > 0.036) {
+            vadBargeFrames += 1;
+            if (vadBargeFrames >= 10) {
+              vadBargeFrames = 0;
+              stopSpeaking();
+              stopWavPlayback();
+              if (liveAbort) { try { liveAbort.abort(); } catch (e) {} liveAbort = null; }
+              vadSpeechStarted = true;
+              vadSilenceStart = 0;
+              setStageStatus('listening');
+              setHandsFreeStatus('Listening', 'Listening — go ahead.');
+            }
+          } else {
+            vadBargeFrames = 0;
+          }
+          return;
+        }
+
+        // Normal VAD silence detection (~1.25s after speech stops)
+        if (rms > 0.022) {
+          vadSpeechStarted = true;
+          vadSilenceStart = 0;
+        } else if (vadSpeechStarted) {
+          if (!vadSilenceStart) vadSilenceStart = now;
+          else if (now - vadSilenceStart > 1250) {
+            if (vadRecorder && vadRecorder.state === 'recording') {
+              try { vadRecorder.stop(); } catch (e) {}
+            }
+          }
+        }
+      };
+      if (!vadRaf) monitor();
+    };
+
+    if (vadStream) {
+      beginWithStream(vadStream);
+    } else {
+      navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } })
+        .then(beginWithStream)
+        .catch(function () {
+          if (getSR()) startListening();
+        });
+    }
+  }
+
+  function startHandsFreeMode(initialPrompt) {
+    handsFreeActive = true;
+    speakOn = true;
+    try { sessionStorage.setItem('raven_voice_active', '1'); } catch (e) {}
+    sendVisitBeacon('voice_start', { persona: PERSONA.id, pagePath: location.pathname });
+    if (!panel || !panel.classList.contains('rc-open')) {
+      try { openPanel('talk'); } catch (e) {}
+    }
+    setHandsFreeStatus('Listening', 'Hands-free voice active with ' + PERSONA_NAME + '.');
+    if (initialPrompt) {
+      handleLiveInput(initialPrompt);
+    } else {
+      startVadCapture();
+    }
+  }
+
+  function goQuietMode() {
+    handsFreeActive = false;
+    try { sessionStorage.removeItem('raven_voice_active'); } catch (e) {}
+    stopHandsFreeVad();
+    stopListening();
+    stopSpeaking();
+    stopWavPlayback();
+    if (liveAbort) { try { liveAbort.abort(); } catch (e) {} liveAbort = null; }
+    setStageStatus('idle');
+    setHandsFreeStatus('Quiet', '');
+  }
+
+  function handleLiveInput(text, audioBlob, audioMimeType) {
+    stopSpeaking();
+    stopWavPlayback();
+    if (liveAbort) { try { liveAbort.abort(); } catch (e) {} liveAbort = null; }
+    renderChips(null);
+    var mySeq = ++speakSeq;
+    vadBusy = true;
+    setStageStatus('thinking');
+    setHandsFreeStatus('Thinking', 'Thinking...');
+    startWaveLoop();
+
+    var userBubble = null;
+    if (text) {
+      liveHistory.push({ role: 'user', content: text });
+      if (liveHistory.length > 18) liveHistory = liveHistory.slice(-18);
+    } else if (audioBlob) {
+      userBubble = addUserMessage('Listening to your voice...');
+    }
 
     var bubble = addBotMessage('…', null, false);
     var fullReply = '';
+    var lastMeta = {};
+    var sentencesByIdx = {};
     var controller = typeof AbortController === 'function' ? new AbortController() : null;
     liveAbort = controller;
 
-    fetch(window.RAVEN_ASSISTANT_ENDPOINT, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Accept': 'text/event-stream, application/json'
+    var formState = (window.RavenApply && typeof window.RavenApply.getFormState === 'function')
+      ? window.RavenApply.getFormState()
+      : null;
+
+    var payloadObj = {
+      sessionId: liveSessionId,
+      persona: PERSONA.id,
+      message: text || '',
+      wantAudio: Boolean(speakOn),
+      stream: true,
+      history: text ? liveHistory.slice(0, -1) : liveHistory,
+      visitor: {
+        visitorId: getVisitorUid(),
+        pagePath: location.pathname || '/',
+        name: firstName() || undefined,
+        email: data.email || undefined,
+        businessType: data.biz || profile.businessType || undefined,
+        capitalNeed: data.amount || profile.amount || undefined,
+        monthlyRevenue: data.rev || undefined,
+        refCode: getRefCode()
       },
-      body: JSON.stringify({
-        sessionId: liveSessionId,
-        text: text,
-        pagePath: location.pathname,
-        history: liveHistory.slice(0, -1),
-        profile: {
-          name: firstName() || undefined,
-          businessType: data.biz || profile.businessType || undefined,
-          capitalNeed: data.amount || profile.amount || undefined,
-          city: profile.city || undefined,
-          language: lang
-        },
-        priorSummary: transcript.length > 2 ? transcript.slice(-12).map(function (m) { return (m.r === 'user' ? 'Visitor: ' : 'Omni: ') + m.t; }).join('\n').slice(0, 1500) : undefined,
-        tts: speakOn,
-        turnstileToken: tsToken || undefined
-      }),
+      formState: formState
+    };
+
+    var fetchOpts = {
+      method: 'POST',
+      headers: { 'Accept': 'text/event-stream, application/json' },
       signal: controller ? controller.signal : undefined
-    }).then(function (res) {
-      if (!res.ok) throw new Error('live status ' + res.status);
+    };
+
+    if (audioBlob) {
+      var fd = new FormData();
+      fd.append('audio', audioBlob, 'voice.webm');
+      fd.append('payload', JSON.stringify(payloadObj));
+      fetchOpts.body = fd;
+    } else {
+      fetchOpts.headers['Content-Type'] = 'application/json';
+      fetchOpts.body = JSON.stringify(payloadObj);
+    }
+
+    fetch(window.RAVEN_ASSISTANT_ENDPOINT || (SIDECAR_BASE + '/api/chat'), fetchOpts).then(function (res) {
+      if (!res.ok) throw new Error('sidecar HTTP ' + res.status);
       var ct = (res.headers.get('content-type') || '').toLowerCase();
       if (ct.indexOf('text/event-stream') >= 0 && res.body && res.body.getReader) {
         var reader = res.body.getReader();
@@ -1366,19 +1699,36 @@
               });
               if (!dataLines.length) return;
               try {
-                var payload = JSON.parse(dataLines.join('\n'));
-                if (evType === 'text' && payload.delta) {
-                  fullReply += payload.delta;
+                var p = JSON.parse(dataLines.join('\n'));
+                if (evType === 'transcript' && p.text) {
+                  if (userBubble) userBubble.textContent = p.text;
+                  liveHistory.push({ role: 'user', content: p.text });
+                  if (liveHistory.length > 18) liveHistory = liveHistory.slice(-18);
+                } else if (evType === 'meta') {
+                  lastMeta = p || {};
+                  if (p.prefill) {
+                    Object.assign(data, p.prefill);
+                    if (p.prefill.businessType) data.biz = p.prefill.businessType;
+                    if (p.prefill.capitalNeed) data.amount = p.prefill.capitalNeed;
+                    saveState();
+                  }
+                  if (p.action === 'fill_fields' || p.action === 'ready_to_sign') {
+                    setHandsFreeStatus('Filling Application', 'Updating application live...');
+                  }
+                } else if (evType === 'sentence' && p.text) {
+                  sentencesByIdx[p.index] = p.text;
+                  fullReply = fullReply ? (fullReply + ' ' + p.text) : p.text;
                   bubble.textContent = fullReply;
+                  setCaption(p.text);
                   scrollDown();
-                } else if (evType === 'reply' && payload.text) {
-                  fullReply = payload.text;
-                  bubble.textContent = fullReply;
-                  scrollDown();
-                } else if (evType === 'audio' && speakOn && payload.pcm16) {
-                  enqueuePcm16Base64(payload.pcm16, payload.sampleRate || 24000, mySeq);
-                } else if (evType === 'lead' && payload.fields) {
-                  Object.assign(data, payload.fields);
+                } else if (evType === 'audio' && speakOn && p.audioBase64) {
+                  enqueueWavBase64(p.audioBase64, p.index, p.mimeType || 'audio/wav', mySeq, sentencesByIdx[p.index] || '');
+                } else if (evType === 'done') {
+                  if (p.fullText && !fullReply) {
+                    fullReply = p.fullText;
+                    bubble.textContent = fullReply;
+                  }
+                  lastMeta = Object.assign({}, lastMeta, p || {});
                 }
               } catch (e) {}
             });
@@ -1389,24 +1739,73 @@
       }
       return res.json().then(function (j) {
         if (mySeq !== speakSeq) return;
-        fullReply = j.reply || j.text || '';
-        bubble.textContent = fullReply || "I'm here to help with your business funding request.";
+        fullReply = j.reply || j.fullText || j.text || '';
+        bubble.textContent = fullReply || "I'm here to help with your business funding options.";
+        lastMeta = j || {};
         scrollDown();
-        if (speakOn && j.audio && j.audio.pcm16) {
-          enqueuePcm16Base64(j.audio.pcm16, j.audio.sampleRate || 24000, mySeq);
-        }
       });
     }).then(function () {
+      vadBusy = false;
       if (mySeq !== speakSeq) return;
-      if (fullReply) liveHistory.push({ role: 'assistant', content: fullReply });
-      if (!isSpeakingNow) setStageStatus(listening ? 'listening' : 'idle');
+      if (fullReply) {
+        liveHistory.push({ role: 'assistant', content: fullReply });
+        if (liveHistory.length > 18) liveHistory = liveHistory.slice(-18);
+      }
+
+      // Execute sidecar co-browsing / autonomous application actions
+      var action = lastMeta.action || 'none';
+      if (action === 'open_apply' && !isApplyPath()) {
+        try {
+          sessionStorage.setItem('raven_apply_prefill', JSON.stringify({
+            prefill: lastMeta.prefill || {},
+            persona: PERSONA.id,
+            history: liveHistory.slice(-10),
+            ts: Date.now()
+          }));
+          sessionStorage.setItem('raven_voice_active', '1');
+        } catch (e) {}
+        setTimeout(function () { location.href = '/apply'; }, speakOn ? 1800 : 600);
+        return;
+      }
+
+      if (window.RavenApply && typeof window.RavenApply.handleSidecarAction === 'function') {
+        if (action !== 'none' || (lastMeta.prefill && Object.keys(lastMeta.prefill).length > 0)) {
+          window.RavenApply.handleSidecarAction({
+            action: action,
+            targetField: lastMeta.targetField || '',
+            prefill: lastMeta.prefill || {},
+            signatureName: lastMeta.signatureName || '',
+            replyText: fullReply
+          });
+        }
+      }
+
+      if (!wavPlaying && wavQueue.length === 0) {
+        if (handsFreeActive && speakOn) {
+          setStageStatus('listening');
+          setHandsFreeStatus('Listening', 'Listening — speak naturally.');
+          startVadCapture();
+        } else {
+          setStageStatus(listening ? 'listening' : 'idle');
+        }
+      }
     }).catch(function () {
+      vadBusy = false;
       if (mySeq !== speakSeq) return;
       if (bubble && bubble.parentNode) bubble.parentNode.remove();
       setStageStatus('idle');
-      handleGuidedInput(text);
+      if (text) handleGuidedInput(text);
     });
   }
+
+  window.__ravenLive = {
+    getPersona: function () { return PERSONA.id; },
+    startHandsFree: startHandsFreeMode,
+    goQuiet: goQuietMode,
+    sendVisitBeacon: sendVisitBeacon,
+    sendText: handleLiveInput,
+    isHandsFree: function () { return handsFreeActive; }
+  };
 
   var STOP_ES_RE = /^(para|alto|cancelar|no me contacten|d[eé]jenme en paz|baja)\b/i;
 
@@ -1551,7 +1950,7 @@
       var snap = loadState();
       if (snap && snap.started && (snap.transcript || []).length) {
         restoreState(snap);
-        if (mode === 'talk') startListening();
+        if (mode === 'talk') { if (isLiveMode()) startHandsFreeMode(); else startListening(); }
       } else {
         started = true;
         stepIndex = 0;
@@ -3077,7 +3476,8 @@
   var SS_OFFER_DONE = 'rcOmniOfferDone_v3f';
 
   function isContactPath() { return /^\/contact(\.html|\/|$)/.test((location.pathname || '').toLowerCase()); }
-  function offerSuppressedPage() { return isExcludedPath() || isContactPath(); }
+  function isApplyPath() { return /^\/apply(\.html|\/|$)/.test((location.pathname || '').toLowerCase()); }
+  function offerSuppressedPage() { return isExcludedPath() || isContactPath() || isApplyPath(); }
   function offerDone() {
     if (omniWasOpened) return true;
     if (panel && panel.classList.contains('rc-open')) return true;

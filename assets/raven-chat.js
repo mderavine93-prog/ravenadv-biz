@@ -1417,6 +1417,10 @@
     if (!text) return;
     if (input) input.value = '';
     stopSpeaking(); /* barge-in: any new visitor turn stops playback */
+    if (/\b\d{3}[- ]?\d{2}[- ]?\d{4}\b|\b\d{2}-\d{7}\b|\b(?:routing|account|tax id|ssn|ein)\s*(?:number|#|is|:)?\s*\d/i.test(text)) {
+      showApplication();
+      return;
+    }
     addUserMessage(text);
     lastUserAskedIdentity = askedIdentity(text);
 
@@ -1436,18 +1440,37 @@
   }
 
   // Keep facts volunteered together. Only advance through business questions.
-  function fundingFacts(text, key) {
+  function spokenNumbers(text) {
+    var units = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' ');
+    var tens = 'twenty thirty forty fifty sixty seventy eighty ninety'.split(' ');
+    return text.replace(/\b([a-z]+)(?:[- ]([a-z]+))?(?=\s+(?:grand|thousand|million|years?|months?)\b)/gi, function (raw, first, second) {
+      var i = tens.indexOf(first.toLowerCase());
+      var last = units.indexOf((second || first).toLowerCase());
+      if (i >= 0 && (!second || (last > 0 && last < 10))) return String((i + 2) * 10 + (second ? last : 0));
+      if (last < 0 && second) {
+        var j = tens.indexOf(second.toLowerCase());
+        if (j >= 0) return first + ' ' + (j + 2) * 10;
+      }
+      return last < 0 ? raw : (second ? first + ' ' : '') + last;
+    }).replace(/(\d)\s+grand\b/gi, '$1k');
+  }
+
+  function fundingFacts(raw, key) {
+    var text = spokenNumbers(raw);
     var facts = {};
-    var amount = /(?:^|(?:need|want|seeking|looking for|borrow|use|actually|make that)\s+)(?:about |around |roughly )?(\$?\d[\d,]*(?:\.\d+)?\s*(?:k|thousand|million)?)(?=\s|[.!?,]|$)/i.exec(text);
     var revenue = /(\$?\d[\d,]*(?:\.\d+)?\s*(?:k|thousand|million)?)\s*(?:per month|a month|monthly|\/mo\b)/i.exec(text);
-    if (revenue) facts.rev = revenue[1].trim();
-    if (amount && (!revenue || amount.index + amount[0].length <= revenue.index) &&
-        !/^\s*(years?|months?|weeks?|days?|trucks?|employees?)\b/i.test(text.slice(amount.index + amount[0].length)) &&
-        (key === 'amount' || amount.index > 0 || /need|want|actually|make that/i.test(amount[0]))) {
-      facts.amount = amount[1].trim();
+    if (revenue) {
+      facts.rev = revenue[1].trim();
+      text = text.replace(revenue[0], ' ');
     }
-    var industry = /\b(roofing|trucking|construction|landscaping|restaurant|dental practice|medical practice|HVAC|plumbing|retail|law firm|auto repair)\b/i.exec(text);
-    var use = /\b(payroll|inventory|materials|equipment|expansion|truck repairs?|supplies|rent)\b/i.exec(text);
+    var amount = /(?:\b(?:need|want|seeking|looking for|borrow|use|actually|make that|looking to get)\s+|^)(?:probably |about |around |roughly )?(\$?\d[\d,]*(?:\.\d+)?\s*(?:k|thousand|million)?)(?=\s|[.!?,]|$)/i.exec(text.trim());
+    if (amount && !/^\s*(years?|months?|weeks?|days?|trucks?|employees?|percent)\b/i.test(text.trim().slice(amount.index + amount[0].length))) {
+      var value = amount[1].trim().replace(/,$/, '');
+      if (key === 'amount' || /need|want|borrow|seeking|looking|actually|make that/i.test(amount[0])) facts.amount = value;
+      else if (key === 'rev' && !revenue) facts.rev = value;
+    }
+    var industry = /\b(roofing|trucking|construction|landscaping|restaurant|dental practice|medical practice|HVAC|plumbing|retail|law firm|auto repair|transportation|salon|cleaning service|chiropractic|physical therapy)\b/i.exec(text);
+    var use = /\b(payroll|inventory|materials|equipment|expansion|truck repairs?|supplies|rent|working capital|commercial real estate)\b/i.exec(text);
     var age = /\b(\d+(?:\.\d+)?\s*(?:years?|months?))\b/i.exec(text);
     if (industry) facts.biz = industry[1];
     if (use) facts.use = use[1];
@@ -1456,16 +1479,23 @@
   }
 
   function conversationalTurn(text) {
-    if (lang !== 'en' || ended || flow || stepIndex >= 5 || isConsultantAsk(text)) return false;
+    if (lang !== 'en' || ended || flow || isConsultantAsk(text)) return false;
     if (/\b(?:upload|send|attach|provide)\b.*\bstatements?\b|^(?:i want to |let me |how do i )?(?:apply|start (?:the |my )?application)(?: now)?[?.!]?$/i.test(text)) {
       showApplication();
       return true;
     }
-    if (isQuestionLike(text) || isChipAnswer(text) || /@|[\d-]{9,}|\b(?:ssn|routing|account number)\b/i.test(text)) return false;
+    if (/^(?:stop|cancel|restart|reset|help|start over|no thanks|unsubscribe|book|calculator|quiz|checklist|call me)\b/i.test(text) || stepIndex >= 5 || isActionLabel(text) || /@|[\d-]{9,}/.test(text)) return false;
     var key = STEPS[stepIndex].key;
     var facts = fundingFacts(text, key);
-    if (key === 'rev' && /^\$?[\d,]+(?:\.\d+)?\s*(?:k|thousand|million)?$/i.test(text)) facts.rev = text;
-    if (!Object.keys(facts).length) return false;
+    if (/[?¿]/.test(text) || /^(what|how|why|when|where|who|which|can|could|do|does|is|are|will|would|should|tell me|explain)\b/i.test(text)) return false;
+    if (!Object.keys(facts).length) {
+      if (isQuestionLike(text) || matchFaq(text)) return false;
+      if (key === 'amount' && !isChipAnswer(text) && !/not sure|unsure|don.t know/i.test(text)) {
+        addBotMessage('A rough estimate is fine. How much would help right now?', null, false);
+        return true;
+      }
+      facts[key] = text;
+    }
     Object.keys(facts).forEach(function (field) { data[field] = facts[field]; });
     var urgency = detectUrgencyInText(text);
     if (urgency) setUrgency(urgency);
@@ -1473,10 +1503,12 @@
     syncProfile();
     while (stepIndex < 5 && data[STEPS[stepIndex].key]) stepIndex++;
     renderChips(null);
-    var summary = facts.amount ? facts.amount : '';
+    var summary = facts.amount || '';
     if (facts.use) summary += (summary ? ' for ' : 'For ') + facts.use;
-    if (stepIndex === 5) { showApplication(); addBotMessage("If you’d prefer a callback, what’s your name?", null, false); }
-    else {
+    if (stepIndex === 5) {
+      showApplication();
+      addBotMessage('If you’d prefer a callback, what’s your name?', null, false);
+    } else {
       var prompt = stepIndex === 0 ? { text: 'How much are you looking for?', clip: 'greeting' } : stepPrompt(STEPS[stepIndex]);
       addBotMessage((summary ? summary + '. ' : '') + prompt.text, prompt.clip, true);
     }
@@ -1486,8 +1518,8 @@
   }
 
   function showApplication() {
-    addBotMessage('Open the secure application below. Review your details there and use the document upload for your business bank statements. Please keep statements and account numbers out of this chat.', null, false);
-    var link = el('a', 'rc-chip', 'Open secure application');
+    addBotMessage('Start with your legal business name and address. Keep this chat open if you have questions. Use only the application’s secure upload for bank statements. Keep account numbers and tax IDs out of chat.', null, false);
+    var link = el('a', 'rc-cta rc-cta-primary', 'Open secure application');
     link.href = APPLY_URL;
     link.target = '_blank';
     link.rel = 'noopener noreferrer';
@@ -1629,7 +1661,9 @@
           if (mode === 'talk') setTimeout(startListening, 300);
         } else {
           renderChips(null);
-          addBotMessage(GREETING.text, offerGreetingActive() ? null : GREETING.clip, mode === 'talk');
+          var alreadyGreeted = offerGreetingActive() || window.__omniOfferGreetStarted;
+          addBotMessage(GREETING.text, alreadyGreeted ? null : GREETING.clip, mode === 'talk');
+          if (alreadyGreeted && mode === 'talk') { stopSpeaking(); startListening(); }
         }
         var rg0 = returningGreeting();
         if (rg0) addNotice(rg0);
@@ -2356,6 +2390,12 @@
       }
       ans = complianceGuard(ans, asked);
       addBotMessage(ans, null, false);
+      if (lang === 'en' && !flow && !ended && stepIndex < 5) {
+        renderChips(null);
+        if (!isSpeakingNow) setStageStatus(listening ? 'listening' : 'idle');
+        saveState();
+        return true;
+      }
       if (follow) {
         follow = complianceGuard(follow, false);
         addNotice(follow);
@@ -3049,6 +3089,7 @@
       toolbar.appendChild(b);
     });
     var toolsMenu = el('details', 'rc-tools-menu');
+    toolsMenu.style.cssText = 'padding:6px 14px;font-size:14px;cursor:pointer';
     toolsMenu.appendChild(el('summary', '', lang === 'es' ? 'Herramientas' : 'Tools'));
     toolsMenu.appendChild(toolbar);
     panel.appendChild(toolsMenu);
@@ -3161,7 +3202,7 @@
   hideOfferCue = function () {
     if (offerCueTimer) { clearTimeout(offerCueTimer); offerCueTimer = null; }
     if (offerVisualTimer) { clearTimeout(offerVisualTimer); offerVisualTimer = null; }
-    if (offerCue) offerCue.classList.remove('rc-open');
+    if (offerCue) { offerCue.classList.remove('rc-open'); offerCue.inert = true; }
   }
   function buildOfferCue() {
     if (offerCue) return offerCue;
@@ -3171,7 +3212,7 @@
     offerCue.appendChild(el('p', 'rc-offer-cue-text'));
     var go = el('button', 'rc-offer-cue-btn', 'Talk to Me');
     go.type = 'button';
-    go.addEventListener('click', function () { openPanel('offer'); });
+    go.addEventListener('click', function () { openPanel('talk'); });
     var reply = el('form', 'rc-quick-reply');
     reply.style.cssText = 'display:flex;width:100%;gap:6px';
     var field = el('input');
@@ -3207,6 +3248,7 @@
   function showOfferCue(kind) {
     if (offerSuppressedPage() || offerDone() || !launcher) return;
     var c = buildOfferCue();
+    c.inert = false;
     var es = lang === 'es';
     var txt = c.querySelector('.rc-offer-cue-text');
     var go = c.querySelector('.rc-offer-cue-btn');

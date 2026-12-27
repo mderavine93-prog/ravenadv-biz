@@ -1660,7 +1660,8 @@
       return;
     }
     if (/\b(?:hypothetical|for example|what if|suppose|instead of)\b/i.test(value)) return;
-    var facts = fundingFacts(value, 'amount');
+    var facts = fundingFacts(value, salesFacts.askedTime ? 'time' : 'amount');
+    if (salesFacts.askedWhen && /\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|days?|weeks?)\b/i.test(value)) salesFacts.urgent = true;
     if (facts.amount && /(?:[–-]|\bto\b)\s*\$?\d|%/.test(value)) delete facts.amount;
     Object.keys(facts).forEach(function(k){ salesFacts[k] = facts[k]; });
     if (detectUrgencyInText(value)) salesFacts.urgent = true;
@@ -1705,6 +1706,33 @@
     if (liveAbort) { try { liveAbort.abort(); } catch (e) {} liveAbort = null; }
     renderChips(null);
     var mySeq = ++speakSeq;
+    function recoverTurn() {
+      if (mySeq !== speakSeq) return;
+      clearTimeout(deadline);
+      if (fullReply && (wavPlaying || wavQueue.length)) return;
+      vadBusy = false;
+      stopSpeaking();
+      setStageStatus('idle');
+      if (fullReply) { setCaption(fullReply); return; }
+      if (bubble && bubble.parentNode) bubble.parentNode.remove();
+      var f = salesFacts || {};
+      var answer = lang === 'es' ? 'No pude conectar. Puedes escribir aquí o llamar a Raven.' :
+        !text ? 'I missed that. Could you type it here?' :
+        isApplyPath() ? 'You can keep filling in the form. Review your details before signing.' :
+        f.amount && !salesPrompted ? (!f.use ? 'What would you put the money toward first?' :
+          !f.urgent && !f.askedWhen ? 'When do you need the money for ' + f.use + '?' :
+          !f.time && !f.askedTime ? 'How long has your business been operating?' :
+          !f.rev && !f.askedRev ? 'Roughly how much comes in each month?' : 'You can review the application now or request a callback.') :
+        'I couldn’t reach the live service. You can try again or call Raven at (202) 517-8731.';
+      if (answer.indexOf('When do') === 0) f.askedWhen = true;
+      if (answer.indexOf('How long') === 0) f.askedTime = true;
+      if (answer.indexOf('Roughly') === 0) f.askedRev = true;
+      addBotMessage(answer,null,false);
+      liveHistory.push({role:'assistant',content:answer});
+      if (f.amount && f.use) suggestNext(answer,{});
+    }
+    var deadline = setTimeout(recoverTurn, audioBlob ? 14000 : 7500);
+    try {
     vadBusy = true;
     setStageStatus('thinking');
     setHandsFreeStatus('Thinking', 'Thinking...');
@@ -1839,6 +1867,8 @@
         scrollDown();
       });
     }).then(function () {
+      clearTimeout(deadline);
+      if (!fullReply && !lastMeta.action) { recoverTurn(); return; }
       vadBusy = false;
       if (mySeq !== speakSeq) return;
       if (fullReply) {
@@ -1884,13 +1914,8 @@
           setStageStatus(listening ? 'listening' : 'idle');
         }
       }
-    }).catch(function () {
-      vadBusy = false;
-      if (mySeq !== speakSeq) return;
-      if (bubble && bubble.parentNode) bubble.parentNode.remove();
-      setStageStatus('idle');
-      if (text) handleGuidedInput(text);
-    });
+    }).catch(recoverTurn);
+    } catch (err) { recoverTurn(); }
   }
 
   window.__ravenLive = {

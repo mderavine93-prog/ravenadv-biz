@@ -20,7 +20,7 @@
   var SESSION_DISMISSED_KEY = 'rcReceptionistDismissed_20261226e';
   var SESSION_SHOWN_KEY = 'rcReceptionistShown_20261226e';
 
-  var ASSET_V = '?v=20261226i';
+  var ASSET_V = '?v=20261226j';
 
   /* Persona rotation (20261226h): Max and Alex, each in their own cloned voice.
      The persona is fixed for one visit (sessionStorage) and alternates Max -> Alex -> Max
@@ -193,7 +193,7 @@
     try {
       var spans = document.querySelectorAll('.omni-help-talk span:not(.omni-eq)');
       for (var i = 0; i < spans.length; i++) {
-        if (/Talk to Omni/.test(spans[i].textContent)) spans[i].textContent = 'Talk to ' + PERSONA_NAME;
+        if (/Talk to (Omni|Max|Alex|Me)/i.test(spans[i].textContent)) spans[i].textContent = 'Talk to Live Assistant';
       }
     } catch (e) {}
   }
@@ -213,6 +213,16 @@
   var tsToken = '';
   var tsFailed = false;
   var greetTimer = null;
+  var capEyebrow = null, capText = null, capSub = null, capOrb = null, capMicBtn = null, capTypeBtn = null, capLangBtn = null, drawerEl = null;
+  var micPermNoticed = false;
+  function showMicHintOnce() {
+    if (micPermNoticed) return;
+    micPermNoticed = true;
+    if (capSub) {
+      capSub.textContent = lang === 'es' ? 'Micrófono no disponible — toca Escribir para continuar' : 'Mic unavailable — tap Type to message';
+      capSub.hidden = false;
+    }
+  }
 
   /* Live mode conversation history & session id */
   var liveHistory = [];
@@ -313,6 +323,22 @@
       else if (stageMode === 'listening') stageStatusText.textContent = tt('listening');
       else if (stageMode === 'thinking') stageStatusText.textContent = tt('thinking');
       else stageStatusText.textContent = tt('ready');
+    }
+    if (capOrb) {
+      capOrb.classList.toggle('rc-speaking', stageMode === 'speaking');
+      capOrb.classList.toggle('rc-listening', stageMode === 'listening');
+      capOrb.classList.toggle('rc-thinking', stageMode === 'thinking');
+    }
+    if (capEyebrow) {
+      var stLbl = stageMode === 'speaking' ? (lang === 'es' ? 'Hablando' : 'Speaking')
+        : stageMode === 'listening' ? (lang === 'es' ? 'Escuchando' : 'Listening')
+        : stageMode === 'thinking' ? (lang === 'es' ? 'Pensando' : 'Thinking')
+        : (lang === 'es' ? 'Listo' : 'Ready');
+      capEyebrow.textContent = (lang === 'es' ? 'Asistente en Vivo · ' : 'Live Assistant · ') + stLbl;
+    }
+    if (capMicBtn) {
+      capMicBtn.classList.toggle('is-live', stageMode === 'listening' || handsFreeActive);
+      capMicBtn.setAttribute('aria-pressed', (stageMode === 'listening' || handsFreeActive) ? 'true' : 'false');
     }
     if (reducedMotion) drawWaveFrame(0);
   }
@@ -756,7 +782,7 @@
     }
     var SR = getSR();
     if (!SR) {
-      addNotice("Microphone voice input isn't supported in this browser — you can type or tap an option below.");
+      showMicHintOnce();
       if (input) input.focus();
       return;
     }
@@ -764,7 +790,7 @@
     try {
       recognition = new SR();
     } catch (e) {
-      addNotice("Microphone couldn't start here — you can type or tap an option below.");
+      showMicHintOnce();
       if (input) input.focus();
       return;
     }
@@ -801,7 +827,7 @@
       stopListening();
       if (err === 'not-allowed' || err === 'service-not-allowed' || err === 'audio-capture') {
         voiceMode = false;
-        addNotice("Microphone permission wasn't granted — no problem, you can type or tap an option below.");
+        showMicHintOnce();
         if (input) input.focus();
       } else if (err === 'no-speech') {
         addNotice("I didn't catch that. Tap the mic to try again, or type below.");
@@ -814,7 +840,7 @@
       recognition.start();
     } catch (e) {
       stopListening();
-      addNotice("Microphone isn't available right now — you can type or tap an option below.");
+      showMicHintOnce();
     }
   }
 
@@ -887,10 +913,16 @@
 
   function addUserMessage(text) {
     record('user', text);
+    if (capSub && text) {
+      capSub.textContent = text === 'Listening to your voice...' ? 'Listening to your voice…' : ('You: ' + text);
+      capSub.hidden = false;
+    }
     var row = el('div', 'rc-row rc-user');
-    row.appendChild(el('div', 'rc-bubble', esc(text)));
+    var b = el('div', 'rc-bubble', esc(text));
+    row.appendChild(b);
     msgs.appendChild(row);
     scrollDown();
+    return b;
   }
 
   function renderChips(list) {
@@ -1371,6 +1403,9 @@
     }
     var pill = document.getElementById('rcLiveStatePill');
     if (pill) pill.textContent = label;
+    if (capEyebrow && label) {
+      capEyebrow.textContent = (lang === 'es' ? 'Asistente en Vivo · ' : 'Live Assistant · ') + label;
+    }
     if (caption) setCaption(caption);
   }
 
@@ -1730,6 +1765,7 @@
                     fullReply = p.fullText;
                     bubble.textContent = fullReply;
                   }
+                  if (fullReply) setCaption(fullReply);
                   lastMeta = Object.assign({}, lastMeta, p || {});
                 }
               } catch (e) {}
@@ -2027,6 +2063,9 @@
     hideOfferCue();
     if (launcher) launcher.classList.add('rc-hidden');
     panel.classList.add('rc-open');
+    if (mode === 'type') panel.classList.add('rc-drawer-open');
+    else panel.classList.remove('rc-drawer-open');
+    if (capTypeBtn) capTypeBtn.setAttribute('aria-expanded', panel.classList.contains('rc-drawer-open') ? 'true' : 'false');
     mountStageIn(panelStageSlot);
     loadKnowledge();
     gaEvent('receptionist_open', { trigger: mode || 'launcher' });
@@ -2472,6 +2511,7 @@
   }
   function setCaption(text) {
     if (captionEl) captionEl.textContent = text || '';
+    if (capText && text && text !== '…') capText.textContent = text;
   }
 
   /* ---------- Flows: quiz, calculator, book, checklist ---------- */
@@ -3315,11 +3355,11 @@
     /* Small launcher button */
     launcher = el('button', 'rc-launcher');
     launcher.type = 'button';
-    launcher.setAttribute('aria-label', "Talk to Me: open " + PERSONA_NAME + ", the Raven Advance AI assistant");
+    launcher.setAttribute('aria-label', "Talk to Live Assistant — Raven Advance");
     launcher.classList.add('rc-pulse');
     launcher.innerHTML =
       '<span class="rc-launcher-icon">' + BIRD_SVG + '</span>' +
-      '<span class="rc-launcher-label">Talk to Me</span>' +
+      '<span class="rc-launcher-label">Talk to Live Assistant</span>' +
       '<span class="rc-launcher-dot" aria-hidden="true"></span>';
     launcher.addEventListener('click', function () { openPanel('launcher'); });
     document.body.appendChild(launcher);
@@ -3332,8 +3372,8 @@
     var gHead = el('div', 'rc-greet-head');
     gHead.appendChild(el('div', 'rc-avatar', BIRD_SVG));
     gHead.appendChild(el('div', 'rc-greet-title',
-      '<div class="rc-greet-name">' + PERSONA_NAME + '</div>' +
-      '<div class="rc-greet-sub">AI assistant &middot; Raven Advance</div>'));
+      '<div class="rc-greet-name">Live Assistant</div>' +
+      '<div class="rc-greet-sub">Raven Advance &middot; Voice Concierge</div>'));
     var gClose = el('button', 'rc-head-btn', '&times;');
     gClose.type = 'button';
     gClose.setAttribute('aria-label', 'Dismiss greeting');
@@ -3348,7 +3388,7 @@
     gBody.appendChild(el('p', 'rc-greet-msg', esc(GREETING.text)));
     var gActs = el('div', 'rc-greet-actions');
 
-    var talkBtn = el('button', 'rc-greet-btn rc-greet-talk', MIC_SVG + '<span>Talk to me</span>');
+    var talkBtn = el('button', 'rc-greet-btn rc-greet-talk', MIC_SVG + '<span>Talk to Live Assistant</span>');
     talkBtn.type = 'button';
     talkBtn.addEventListener('click', function () { openPanel('talk'); });
 
@@ -3531,7 +3571,106 @@
     inputRow.appendChild(micBtn);
     inputRow.appendChild(input);
     inputRow.appendChild(sendBtn);
-    panel.appendChild(inputRow);
+
+    /* v6 Flagship Live Voice Capsule + Expandable Drawer */
+    panel.classList.add('rc-capsule-mode');
+    drawerEl = el('div', 'rc-drawer');
+    drawerEl.appendChild(msgs);
+    drawerEl.appendChild(chips);
+    drawerEl.appendChild(inputRow);
+
+    var drawerFoot = el('div', 'rc-drawer-foot');
+    var footCall = el('a', 'rc-foot-link', 'Call ' + PHONE_DISPLAY);
+    footCall.href = PHONE_TEL;
+    footCall.addEventListener('click', function () { gaOmni('omni_call_consultant', { where: 'capsule_drawer' }); });
+    var footCb = el('button', 'rc-foot-btn', 'Request 10-Min Callback');
+    footCb.type = 'button';
+    footCb.addEventListener('click', function () { stopSpeaking(); startCallback('capsule_drawer'); });
+    var footRef = el('span', 'rc-foot-ref', getRefCode());
+    var footReset = el('button', 'rc-foot-btn', 'Reset');
+    footReset.type = 'button';
+    footReset.addEventListener('click', restart);
+    drawerFoot.appendChild(footCall);
+    drawerFoot.appendChild(footCb);
+    drawerFoot.appendChild(footRef);
+    drawerFoot.appendChild(footReset);
+    drawerEl.appendChild(drawerFoot);
+    panel.appendChild(drawerEl);
+
+    var capsule = el('div', 'rc-capsule');
+    capOrb = el('div', 'rc-orb');
+    capOrb.setAttribute('aria-hidden', 'true');
+    capOrb.innerHTML = '<span class="rc-orb-ring"></span><span class="rc-orb-bars"><i></i><i></i><i></i><i></i></span>';
+
+    var capCopy = el('div', 'rc-cap-copy');
+    capEyebrow = el('div', 'rc-cap-eyebrow', 'Live Assistant · Ready');
+    capText = el('div', 'rc-cap-text', esc(GREETING.text));
+    capSub = el('div', 'rc-cap-sub', '');
+    capSub.hidden = true;
+    capCopy.appendChild(capEyebrow);
+    capCopy.appendChild(capText);
+    capCopy.appendChild(capSub);
+
+    var capCtrls = el('div', 'rc-cap-controls');
+
+    capMicBtn = el('button', 'rc-cap-btn rc-cap-mic');
+    capMicBtn.type = 'button';
+    capMicBtn.setAttribute('aria-label', 'Toggle microphone');
+    capMicBtn.setAttribute('aria-pressed', 'false');
+    capMicBtn.title = 'Mic / Mute';
+    capMicBtn.innerHTML = MIC_SVG;
+    capMicBtn.addEventListener('click', function () {
+      stopSpeaking();
+      if (handsFreeActive || listening) {
+        stopHandsFreeMode();
+        stopListening();
+        setStageStatus('idle');
+      } else {
+        voiceMode = true;
+        if (!speakOn) setSpeaker(true);
+        if (isLiveMode()) startHandsFreeMode();
+        else startListening();
+      }
+    });
+
+    capTypeBtn = el('button', 'rc-cap-btn rc-cap-type', 'Type');
+    capTypeBtn.type = 'button';
+    capTypeBtn.setAttribute('aria-expanded', 'false');
+    capTypeBtn.title = 'Type or view transcript';
+    capTypeBtn.addEventListener('click', function () {
+      var open = panel.classList.toggle('rc-drawer-open');
+      capTypeBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      if (open && input) {
+        setTimeout(function () { try { input.focus({ preventScroll: true }); } catch (e) { input.focus(); } }, 60);
+      }
+    });
+
+    capLangBtn = el('button', 'rc-cap-btn rc-cap-lang', lang === 'es' ? 'ES' : 'EN');
+    capLangBtn.type = 'button';
+    capLangBtn.title = 'Switch English / Español';
+    capLangBtn.addEventListener('click', function () {
+      lang = lang === 'es' ? 'en' : 'es';
+      capLangBtn.textContent = lang === 'es' ? 'ES' : 'EN';
+      try { localStorage.setItem(LS_LANG, lang); } catch (e) {}
+      refreshLangUi();
+    });
+
+    var capCloseBtn = el('button', 'rc-cap-btn rc-cap-close', '&times;');
+    capCloseBtn.type = 'button';
+    capCloseBtn.setAttribute('aria-label', 'End Live Assistant');
+    capCloseBtn.title = 'End';
+    capCloseBtn.addEventListener('click', closePanel);
+
+    capCtrls.appendChild(capMicBtn);
+    capCtrls.appendChild(capTypeBtn);
+    capCtrls.appendChild(capLangBtn);
+    capCtrls.appendChild(capCloseBtn);
+
+    capsule.appendChild(capOrb);
+    capsule.appendChild(capCopy);
+    capsule.appendChild(capCtrls);
+    panel.appendChild(capsule);
+
     document.body.appendChild(panel);
 
     document.addEventListener('keydown', function (e) {
@@ -3610,7 +3749,7 @@
     offerCue.setAttribute('role', 'status');
     offerCue.setAttribute('aria-live', 'polite');
     offerCue.appendChild(el('p', 'rc-offer-cue-text'));
-    var go = el('button', 'rc-offer-cue-btn', 'Talk to Me');
+    var go = el('button', 'rc-offer-cue-btn', 'Talk to Live Assistant');
     go.type = 'button';
     go.addEventListener('click', function () { openPanel('talk'); });
     var reply = el('form', 'rc-quick-reply');
@@ -3655,13 +3794,13 @@
     if (kind === 'offer') {
       txt.textContent = es
         ? 'Hola, puedo ayudarte a encontrar lo que buscas. \u00bfCu\u00e1nto capital de trabajo necesitas? Toca H\u00e1blame y conversemos.'
-        : 'Hey, I can help you find what you\u2019re looking for. How much working capital are you looking for? Click Talk to Me and let\u2019s talk.';
+        : 'Hey, I can help you find what you\u2019re looking for. How much working capital are you looking for? Tap Talk to Live Assistant and let\u2019s talk.';
       go.hidden = false;
       c.classList.add('rc-offer-cue-spoken');
     } else {
       txt.textContent = es
         ? 'Bienvenido a Raven Advance. \u00bfNecesitas ayuda? Toca H\u00e1blame abajo a la derecha.'
-        : 'Welcome to Raven Advance. Need help? Click Talk to Me at the bottom right.';
+        : 'Welcome to Raven Advance. Need help? Tap Talk to Live Assistant at the bottom right.';
       go.hidden = true;
       c.classList.remove('rc-offer-cue-spoken');
     }
@@ -3669,7 +3808,7 @@
       txt.textContent = GREETING.text;
       go.hidden = false;
     }
-    go.textContent = es ? 'Háblame' : 'Talk to Me';
+    go.textContent = es ? 'Hablar con Asistente' : 'Talk to Live Assistant';
     c.classList.add('rc-open');
   }
   function playOfferGreeting() {

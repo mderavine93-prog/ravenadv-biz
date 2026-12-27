@@ -323,6 +323,14 @@
   }
 
   function spotlight(selector, title, text, idx, total) {
+    if (location.pathname && location.pathname.indexOf('/apply') === 0) {
+      var applyEl = typeof selector === 'string' ? document.querySelector(selector) : selector;
+      if (applyEl) {
+        try { applyEl.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
+        applyEl.classList.add('is-spotlight');
+      }
+      return true;
+    }
     var target = typeof selector === 'string' ? q(selector) : selector;
     if (!target || !isVisible(target)) {
       var fallback = q('main section[id], main h1, main');

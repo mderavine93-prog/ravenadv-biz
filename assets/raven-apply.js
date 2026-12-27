@@ -267,11 +267,7 @@
     if (inp && fieldKey !== 'signature') {
       try { inp.focus({ preventScroll: true }); } catch (e) {}
     }
-    if (window.RavenCobrowse && typeof window.RavenCobrowse.spotlight === 'function') {
-      try {
-        window.RavenCobrowse.spotlight('[data-field="' + fieldKey + '"]', getPersonaName() + ' — Next Field', noteText || 'Complete this highlighted field to keep moving.', 0, 1);
-      } catch (e) {}
-    }
+    /* v6: luminous inline gold-and-emerald glow only — zero murky backdrop or modal */
   }
 
   function setFieldValueWithUndo(fieldKey, newValue) {
@@ -301,21 +297,34 @@
     if (wrap) {
       var oldTag = wrap.querySelector('.ap-voice-tag');
       if (oldTag) oldTag.remove();
-      var tag = document.createElement('div');
+      var tag = document.createElement('span');
       tag.className = 'ap-voice-tag';
-      tag.innerHTML = '<span>Filled by ' + getPersonaName() + '</span>';
+      tag.innerHTML = '<span>Filled by Live Assistant</span>';
       var undo = document.createElement('button');
       undo.type = 'button';
       undo.className = 'ap-undo-btn';
       undo.textContent = 'Undo';
-      undo.addEventListener('click', function () {
+      undo.addEventListener('click', function (ev) {
+        ev.preventDefault();
+        ev.stopPropagation();
         el.value = prevVal;
         tag.remove();
         updateProgress();
         scheduleAutoSave();
       });
       tag.appendChild(undo);
-      wrap.appendChild(tag);
+      var lbl = wrap.querySelector('label');
+      if (lbl) {
+        if (!lbl.querySelector('.ap-label-txt')) {
+          var ltxt = document.createElement('span');
+          ltxt.className = 'ap-label-txt';
+          while (lbl.firstChild) ltxt.appendChild(lbl.firstChild);
+          lbl.appendChild(ltxt);
+        }
+        lbl.appendChild(tag);
+      } else {
+        wrap.appendChild(tag);
+      }
     }
     updateProgress();
     return true;
@@ -523,10 +532,10 @@
       voiceToggle.setAttribute('aria-pressed', active ? 'true' : 'false');
     }
     if (voiceToggleLabel) {
-      voiceToggleLabel.textContent = active ? ('Hands-Free Live with ' + name) : ('Need help? Talk to ' + name);
+      voiceToggleLabel.textContent = active ? 'Live Assistant · Active' : 'Talk to Live Assistant';
     }
     if (sideVoiceBtnLabel) {
-      sideVoiceBtnLabel.textContent = active ? ('Voice Active (' + name + ')') : ('Hands-Free Voice with ' + name);
+      sideVoiceBtnLabel.textContent = active ? 'Live Assistant Active' : 'Talk to Live Assistant';
     }
     if (quietBtn) quietBtn.hidden = !active;
     if (voiceLiveBar) voiceLiveBar.hidden = !active;
@@ -688,7 +697,7 @@
         }
       });
       if (filledFirst) {
-        spotlightField(filledFirst, 'Pre-filled from your conversation with ' + getPersonaName() + '.');
+        spotlightField(filledFirst, 'Pre-filled by Live Assistant.');
         scheduleAutoSave();
       }
     } catch (e) {}
@@ -714,7 +723,7 @@
   var voiceWasActive = false;
   try { voiceWasActive = sessionStorage.getItem('raven_voice_active') === '1'; } catch (e) {}
   if (voiceWasActive) {
-    syncVoiceUi(true, 'Listening', 'Connected with ' + getPersonaName() + ' — speak naturally to continue.');
+    syncVoiceUi(true, 'Listening', 'Live Assistant connected — speak naturally to continue.');
     setTimeout(function () {
       if (window.__ravenLive && typeof window.__ravenLive.startHandsFree === 'function') {
         window.__ravenLive.startHandsFree('');

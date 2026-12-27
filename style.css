@@ -154,3 +154,30 @@ html,body{overflow-x:clip}
   .omni-help-lead{font-size:13.5px;white-space:nowrap}
   .omni-help-phone,.omni-help-talk,.omni-help-guide{min-height:44px;padding:0 13px;font-size:13.5px}
 }
+
+/* v6 Flagship Redesign (20261226j) */
+.btn.live-voice{
+  display:inline-flex;align-items:center;justify-content:center;gap:9px;
+  background:linear-gradient(135deg,#0b241d 0%,#12362c 100%);
+  color:#fbf8f1;border:1.5px solid rgba(214,180,108,.62);
+  box-shadow:0 10px 26px rgba(9,36,28,.22),inset 0 1px 0 rgba(255,255,255,.1);
+  font-weight:700;cursor:pointer;transition:transform .16s ease,box-shadow .16s ease,border-color .16s ease;
+}
+.btn.live-voice:hover{
+  transform:translateY(-1px);
+  border-color:rgba(232,199,122,.9);
+  box-shadow:0 14px 32px rgba(9,36,28,.3),inset 0 1px 0 rgba(255,255,255,.16);
+}
+.btn.live-voice .omni-eq i{background:#e5c378}
+.copy .actions{flex-wrap:wrap;gap:10px}
+@media(max-width:740px){
+  #raven-jazz-toggle,#greeting-sound-toggle{display:none!important}
+  #raven-countdown{
+    position:relative!important;z-index:2!important;
+    margin:14px auto 0!important;
+    display:inline-flex!important;
+  }
+  .hero{padding-bottom:112px!important}
+  .copy{padding:18px 16px 0!important}
+  .copy h1{margin-top:10px}
+}

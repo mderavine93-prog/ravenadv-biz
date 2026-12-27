@@ -353,7 +353,9 @@
     if (!hasSignature()) state.errors.push({ field: 'signature', message: 'Draw your signature or type your full name to sign.' });
     if (!inputs.consent.checked) state.errors.push({ field: 'consent', message: 'Please confirm the broker authorization box to submit.' });
 
+    var errs = state.errors.slice();
     FIELD_ORDER.concat(['consent']).forEach(clearFieldError);
+    state.errors = errs;
     state.errors.forEach(function (err) { setFieldError(err.field, err.message); });
     return state.errors;
   }

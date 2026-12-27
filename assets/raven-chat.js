@@ -1649,6 +1649,7 @@
   }
 
   // Keep the conversation moving without asking twice or starting an application for someone.
+  function isApplyPath() { return /^\/apply(\.html|\/|$)/.test((location.pathname || '').toLowerCase()); }
   var salesFacts = {}, salesTimer, salesPrompted = false, salesLink;
   function rememberNeed(value) {
     clearTimeout(salesTimer);
@@ -3832,7 +3833,7 @@
   var SS_OFFER_DONE = 'rcOmniOfferDone_v3f';
 
   function isContactPath() { return /^\/contact(\.html|\/|$)/.test((location.pathname || '').toLowerCase()); }
-  function isApplyPath() { return /^\/apply(\.html|\/|$)/.test((location.pathname || '').toLowerCase()); }
+
   function offerSuppressedPage() { return isExcludedPath() || isContactPath() || isApplyPath(); }
   function offerDone() {
     if (omniWasOpened) return true;

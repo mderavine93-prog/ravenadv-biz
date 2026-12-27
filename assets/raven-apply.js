@@ -271,6 +271,7 @@
   }
 
   function setFieldValueWithUndo(fieldKey, newValue) {
+    if (FIELD_ORDER.indexOf(fieldKey) < 0 || fieldKey === 'signature') return false;
     if (newValue == null || String(newValue).trim() === '') return false;
     var el = inputs[fieldKey];
     if (!el) return false;
@@ -653,21 +654,7 @@
     }
 
     if (payload.action === 'sign_and_submit') {
-      var sigName = payload.signatureName || prefill.signatureName || inputs.fullName.value || 'Authorized Applicant';
-      if (inputs.signatureName) inputs.signatureName.value = sigName;
-      renderTypedSignatureOnCanvas(sigName);
-      if (inputs.consent) inputs.consent.checked = true;
-      updateProgress();
-      var errs = validateAll();
-      if (errs.length === 0) {
-        saveApplication(true).then(function (data) {
-          finishSubmission(data);
-        }).catch(function () {
-          showRescuePrompt({ field: 'signature', message: 'Submission hit a temporary error.' });
-        });
-      } else {
-        showRescuePrompt(errs[0]);
-      }
+      spotlightField('signature', 'Review your details, sign and submit yourself when ready.');
       return;
     }
 
@@ -688,11 +675,13 @@
     if (!raw) return;
     try {
       var parsed = JSON.parse(raw);
-      var pre = (parsed && parsed.prefill) || parsed || {};
+      sessionStorage.removeItem('raven_apply_prefill');
+      if (!parsed || !parsed.ts || Date.now() - parsed.ts > 900000) return;
+      var pre = parsed.prefill || {};
       var filledFirst = '';
       Object.keys(pre).forEach(function (k) {
         var targetKey = k === 'name' ? 'fullName' : k;
-        if (inputs[targetKey] && pre[k]) {
+        if (inputs[targetKey] && !inputs[targetKey].value && pre[k]) {
           if (setFieldValueWithUndo(targetKey, pre[k]) && !filledFirst) filledFirst = targetKey;
         }
       });

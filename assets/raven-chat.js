@@ -1619,6 +1619,65 @@
     });
   }
 
+  /* Voice polish. Pieces arrive separately, sometimes split mid-sentence, a little sharp and at different levels. */
+  var voiceBus = null, lastPieceText = '';
+  function polishInput(ctx, dest, personaId) {
+    var warm = ctx.createBiquadFilter(), soft = ctx.createBiquadFilter(), air = ctx.createBiquadFilter(), even = ctx.createDynamicsCompressor();
+    warm.type = 'lowshelf'; warm.frequency.value = 220; warm.gain.value = 1.5;
+    soft.type = 'peaking'; soft.frequency.value = 2600; soft.Q.value = 0.6; soft.gain.value = personaId === 'alex' ? -6 : -4;
+    air.type = 'highshelf'; air.frequency.value = 7000; air.gain.value = -3;
+    even.threshold.value = -22; even.knee.value = 12; even.ratio.value = 2; even.attack.value = 0.01; even.release.value = 0.2;
+    warm.connect(soft); soft.connect(air); air.connect(even); even.connect(dest);
+    return warm;
+  }
+  /* A little quicker at the same pitch: overlapping 30 ms windows, each lined up with the one before it */
+  var PACE = 1.08;
+  function quicken(ctx, buffer, rate) {
+    try {
+      var x = buffer.getChannelData(0), sr = buffer.sampleRate, hop = Math.round(sr * 0.015), win = hop * 2, seek = Math.round(sr * 0.008);
+      if (!(rate > 1) || x.length < win * 4) return buffer;
+      var y = new Float32Array(Math.ceil(x.length / rate) + win), out = 0, pos = 0, i;
+      for (i = 0; i < hop; i++) y[i] = x[i];
+      for (var k = 0; ; k++) {
+        /* x[pos + hop ...] is what would naturally come next */
+        var want = pos + hop, near = Math.round((k + 1) * hop * rate), best = near, score = -Infinity;
+        if (near + seek + win >= x.length || want + hop >= x.length) break;
+        for (var c = Math.max(0, near - seek); c <= near + seek; c += 2) {
+          var dot = 0, pow = 1e-9;
+          for (i = 0; i < hop; i += 3) { dot += x[want + i] * x[c + i]; pow += x[c + i] * x[c + i]; }
+          dot /= Math.sqrt(pow);
+          if (dot > score) { score = dot; best = c; }
+        }
+        out += hop;
+        for (i = 0; i < hop; i++) { var w = 0.5 - 0.5 * Math.cos(Math.PI * i / hop); y[out + i] = x[want + i] * (1 - w) + x[best + i] * w; }
+        pos = best;
+      }
+      out += hop;
+      for (i = pos + hop; i < x.length && out < y.length; i++) y[out++] = x[i];
+      var b = ctx.createBuffer(1, out, sr);
+      b.getChannelData(0).set(y.subarray(0, out));
+      return b;
+    } catch (e) { return buffer; }
+  }
+  /* Where the speech starts and ends, and the gain that brings it to one level */
+  function measurePiece(buffer) {
+    var d = buffer.getChannelData(0), rate = buffer.sampleRate, n = d.length, a = 0, b = n - 1, sum = 0, count = 0;
+    while (a < n && Math.abs(d[a]) < 0.012) a++;
+    while (b > a && Math.abs(d[b]) < 0.012) b--;
+    for (var i = a; i <= b; i++) { if (Math.abs(d[i]) > 0.01) { sum += d[i] * d[i]; count++; } }
+    a = Math.max(0, a - Math.round(rate * 0.025)); b = Math.min(n, b + Math.round(rate * 0.045));
+    if (!count || b - a < rate * 0.05) return { from: 0, length: buffer.duration, gain: 1 };
+    return { from: a / rate, length: (b - a) / rate, gain: Math.min(2, Math.max(0.35, 0.1 / Math.sqrt(sum / count))) };
+  }
+  /* A breath between sentences, a beat at a comma, nothing when one sentence was cut in two */
+  function pauseAfter(text) {
+    text = String(text || '').trim();
+    if (!text) return 0.1;
+    if (/[.!?]["'\u2019\u201d)]*$/.test(text)) return 0.24;
+    if (/[,;:\u2013\u2014-]$/.test(text)) return 0.1;
+    return 0;
+  }
+
   function scheduleDecoded(mySeq) {
     if (mySeq !== speakSeq || wavSerial) return;
     var ctx = ensureAudioContext();
@@ -1646,11 +1705,19 @@
       if (item.buffer) {
         try {
           var src = ctx.createBufferSource();
+          item.buffer = quicken(ctx, item.buffer, PACE);
           src.buffer = item.buffer;
           try { src.playbackRate.value = speed || 1; } catch (e) {}
-          src.connect(playbackAnalyser || ctx.destination);
-          var startAt = Math.max(ctx.currentTime + 0.03, wavPlayhead || 0);
-          var dur = item.buffer.duration / (speed || 1);
+          if (!voiceBus) voiceBus = polishInput(ctx, playbackAnalyser || ctx.destination, PERSONA.id);
+          var piece = measurePiece(item.buffer), level = ctx.createGain();
+          src.connect(level); level.connect(voiceBus);
+          var startAt = Math.max(ctx.currentTime + 0.03, wavPlayhead ? wavPlayhead + pauseAfter(lastPieceText) : 0);
+          var dur = piece.length / (speed || 1);
+          lastPieceText = item.text;
+          level.gain.setValueAtTime(0, startAt);
+          level.gain.linearRampToValueAtTime(piece.gain, startAt + 0.012);
+          level.gain.setValueAtTime(piece.gain, Math.max(startAt + 0.012, startAt + dur - 0.025));
+          level.gain.linearRampToValueAtTime(0, startAt + dur);
           wavPlayhead = startAt + dur;
           wavActiveCount++;
           wavSources.push(src);
@@ -1665,7 +1732,7 @@
               scheduleDecoded(mySeq); maybeFinishPlayback(mySeq);
             }
           };
-          src.start(startAt);
+          src.start(startAt, piece.from, piece.length);
           armEndWatch(mySeq);
           continue;
         } catch (e) { /* fall through to serial fallback */ }

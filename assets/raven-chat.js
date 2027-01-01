@@ -2377,7 +2377,8 @@
       startVadCapture();
       setCallState(callMicMuted ? 'muted' : 'listening');
     }
-    speakClip(GREETING.clip, resumeListening);
+    /* No pre-recorded greeting clip: clone voice only, straight to listening. */
+    resumeListening(); return;
     var seq = speakSeq;
     /* A stalled greeting must never leave the call unable to listen. */
     timer = setTimeout(function () {

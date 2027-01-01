@@ -1,4 +1,4 @@
-/apply https://app.omniphone.app/funding 302
-/apply/ https://app.omniphone.app/funding 302
-/apply/index.html https://app.omniphone.app/funding 302
+/apply https://app.omniphone.app/funding/apply 302
+/apply/ https://app.omniphone.app/funding/apply 302
+/apply/index.html https://app.omniphone.app/funding/apply 302
 https://www.ravenadv.biz/* https://ravenadv.biz/:splat 301!

@@ -1874,7 +1874,11 @@
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return Promise.reject(new Error('no getUserMedia'));
     var epoch = voiceEpoch;
     micPending = true;
-    micAcquirePromise = navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } })
+    var gum = navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    gum = Promise.race([gum, new Promise(function (_, reject) {
+      setTimeout(function () { reject(new Error('mic timeout')); }, 12000);
+    })]);
+    micAcquirePromise = gum
       .then(function (stream) {
         micAcquirePromise = null;
         micPending = false;
@@ -1884,10 +1888,19 @@
         }
         vadStream = stream;
         if (callMicMuted) stream.getAudioTracks().forEach(function (t) { t.enabled = false; });
+        stream.getAudioTracks().forEach(function (t) {
+          t.onended = function () {
+            if (vadStream === stream) vadStream = null;
+            if (handsFreeActive) setHandsFreeStatus('Mic off', 'Microphone turned off. Tap Tap to speak to turn it back on.');
+            sendVisitBeacon('mic_ended', {});
+          };
+        });
+        sendVisitBeacon('mic_ok', {});
         return stream;
       }, function (err) {
         micAcquirePromise = null;
         micPending = false;
+        sendVisitBeacon('mic_error', { name: (err && err.name) || 'error' });
         throw err;
       });
     return micAcquirePromise;
@@ -1964,7 +1977,7 @@
     resetUtterance();
     preRoll = [];
     preRollSamples = 0;
-    if (!handsFreeActive || voiced < 280) return; /* too short: cough/click, keep listening */
+    if (!handsFreeActive || voiced < 200) return; /* too short: cough/click, keep listening */
     pcmGateOpen = false; /* pause capture while the assistant thinks and answers */
     try {
       var blob = encodeWavBlob(chunks, rate);
@@ -1979,8 +1992,8 @@
   function speechLevel(rms) {
     roomFrames.push(rms);
     if (roomFrames.length > 100) roomFrames.shift();
-    if (roomFrames.length < 6) return 0.05;
-    return Math.min(0.08, Math.max(0.018, Math.min.apply(null, roomFrames) * 2.2));
+    if (roomFrames.length < 6) return 0.02;
+    return Math.min(0.05, Math.max(0.011, Math.min.apply(null, roomFrames) * 1.8));
   }
 
   /* PCM capture callback: ~85ms frames. Gates (does not tear down) while the assistant speaks. */
@@ -2059,7 +2072,10 @@
   function setupPcmCapture(stream) {
     var ctx = ensureAudioContext();
     if (!ctx) return false;
-    if (pcmNode && pcmSource) return true;
+    if (pcmNode && pcmSource && micStreamLive()) return true;
+    if (pcmNode) { try { pcmNode.onaudioprocess = null; pcmNode.disconnect(); } catch (e) {} pcmNode = null; }
+    if (pcmSource) { try { pcmSource.disconnect(); } catch (e) {} pcmSource = null; }
+    if (pcmMute) { try { pcmMute.disconnect(); } catch (e) {} pcmMute = null; }
     try {
       pcmSource = ctx.createMediaStreamSource(stream);
       vadAnalyser = ctx.createAnalyser();
@@ -2084,8 +2100,13 @@
   }
 
   function startVadCapture() {
-    if (listening || vadBusy || isSpeakingNow || wavPlaying || wavActiveCount > 0 || document.hidden || ended) return;
     if (!handsFreeActive) return;
+    if (vadBusy || isSpeakingNow || wavPlaying || wavActiveCount > 0) {
+      setHandsFreeStatus('One moment', 'Tap Tap to speak again in a second.');
+      return;
+    }
+    if (document.hidden || ended) return;
+    listening = false;
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       /* Never fall back to browser speech-to-text: that turns the call into a text chat. */
       setCallState('listening');
@@ -2108,16 +2129,25 @@
       vadBargeFrames = 0;
       pcmGateOpen = true;
       setStageStatus(isSpeakingNow ? 'speaking' : 'listening');
-      setHandsFreeStatus('Listening', '');
+      setHandsFreeStatus('Listening', 'Mic is on — go ahead, I can hear you.');
     };
     if (micStreamLive()) {
       beginWithStream(vadStream);
     } else {
-      if (micPending && micAcquirePromise) { micAcquirePromise.then(beginWithStream).catch(function () {}); return; }
+      setHandsFreeStatus('Requesting mic', 'Allow microphone access so I can hear you.');
+      if (micPending && micAcquirePromise) {
+        setHandsFreeStatus('Requesting mic', 'Allow microphone access so I can hear you.');
+        micAcquirePromise.then(beginWithStream).catch(function () {
+          if (!handsFreeActive) return;
+          setCallState('connecting');
+          setHandsFreeStatus('Mic unavailable', 'Microphone is blocked. Allow mic access for this site, then tap Tap to speak.');
+        });
+        return;
+      }
       acquirePersistentMic().then(beginWithStream).catch(function () {
         if (!handsFreeActive) return;
-        goQuietMode();
-        setHandsFreeStatus('Mic unavailable','Allow microphone access, then tap the mic. You can also type.');
+        setCallState('connecting');
+        setHandsFreeStatus('Mic unavailable','Microphone is blocked. Allow mic access for this site, then tap Tap to speak. You can also switch to text.');
       });
     }
   }
@@ -2229,6 +2259,13 @@
     callInterruptBtn.addEventListener('click', function () {
       ensureAudioContext();
       unlockIosAudio();
+      sendVisitBeacon('tap_to_speak', {});
+      callMicMuted = false;
+      if (callMuteBtn) { callMuteBtn.textContent = 'Mute'; callMuteBtn.setAttribute('aria-pressed', 'false'); }
+      if (vadStream && vadStream.getAudioTracks) vadStream.getAudioTracks().forEach(function (t) { t.enabled = true; });
+      listening = false;
+      setCallState('connecting');
+      setHandsFreeStatus('Requesting mic', 'Turning your microphone on…');
       if (isSpeakingNow || wavPlaying || wavActiveCount > 0 || vadBusy) {
         stopSpeaking();
         stopWavPlayback();
@@ -2242,7 +2279,6 @@
       pcmGateOpen = true;
       if (!handsFreeActive) startHandsFreeMode();
       else startVadCapture();
-      setCallState(callMicMuted ? 'muted' : 'listening');
     });
 
     endBtn.addEventListener('click', function () {

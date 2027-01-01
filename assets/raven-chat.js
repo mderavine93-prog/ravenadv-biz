@@ -1883,6 +1883,7 @@
           return null;
         }
         vadStream = stream;
+        if (callMicMuted) stream.getAudioTracks().forEach(function (t) { t.enabled = false; });
         return stream;
       }, function (err) {
         micAcquirePromise = null;
@@ -1972,6 +1973,16 @@
     } catch (e) { pcmGateOpen = true; }
   }
 
+  /* The quietest frame of the last ~8 s is the room. Steady noise (truck, kitchen, fan) raises the level a
+     visitor has to beat, so a turn can still end. */
+  var roomFrames = [];
+  function speechLevel(rms) {
+    roomFrames.push(rms);
+    if (roomFrames.length > 100) roomFrames.shift();
+    if (roomFrames.length < 6) return 0.05;
+    return Math.min(0.08, Math.max(0.018, Math.min.apply(null, roomFrames) * 2.2));
+  }
+
   /* PCM capture callback: ~85ms frames. Gates (does not tear down) while the assistant speaks. */
   function onPcmFrame(input) {
     if (!handsFreeActive || !pcmNode) return;
@@ -1983,10 +1994,13 @@
     var frameMs = chunk.length / (audioCtx ? audioCtx.sampleRate : 48000) * 1000;
     var now = performance.now();
 
+    if (callMicMuted) { resetUtterance(); preRoll = []; preRollSamples = 0; vadBargeFrames = 0; return; }
+    var startLevel = speechLevel(rms);
+
     var assistantBusy = isSpeakingNow || wavPlaying || wavActiveCount > 0 || playbackBusy() || vadBusy;
     if (assistantBusy) {
       /* Barge-in: sustained visitor speech while the assistant talks */
-      if ((isSpeakingNow || wavPlaying || wavActiveCount > 0) && !vadBusy && rms > 0.036) {
+      if ((isSpeakingNow || wavPlaying || wavActiveCount > 0) && !vadBusy && rms > Math.max(0.036, startLevel * 1.5)) {
         vadBargeFrames += 1;
         if (vadBargeFrames >= 4) {
           vadBargeFrames = 0;
@@ -2017,7 +2031,7 @@
 
     if (!vadSpeechStarted) {
       pushPreRoll(chunk);
-      if (rms > 0.018) {
+      if (rms > startLevel) {
         vadSpeechStarted = true;
         utterChunks = preRoll.slice();
         utterSamples = preRollSamples;
@@ -2031,7 +2045,7 @@
 
     utterChunks.push(chunk);
     utterSamples += chunk.length;
-    if (rms > 0.018) {
+    if (rms > startLevel) {
       voicedMs += frameMs;
       vadSilenceStart = 0;
     } else {
@@ -2285,6 +2299,9 @@
   function startHandsFreeMode(initialPrompt) {
     primeCapture();
     unlockIosAudio();
+    /* A new call starts unmuted, and the button says so. */
+    callMicMuted = false;
+    if (callMuteBtn) { callMuteBtn.textContent = 'Mute'; callMuteBtn.setAttribute('aria-pressed', 'false'); }
     handsFreeActive = true;
     showCallScreen();
     try { acquirePersistentMic().catch(function () {}); } catch (e) {}

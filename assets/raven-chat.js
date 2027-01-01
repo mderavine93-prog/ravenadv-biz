@@ -1714,7 +1714,9 @@
         var u = localSpeech = new SpeechSynthesisUtterance(next.text);
         u.lang = lang === 'es' ? 'es-US' : 'en-US';
         var voices = speechSynthesis.getVoices().filter(function(v){return v.localService && v.lang.slice(0,2) === u.lang.slice(0,2);});
-        if (voices.length) u.voice = voices[0];
+        /* The first installed voice is often the most robotic one. Prefer a natural one when the device has it. */
+        if (voices.length) u.voice = voices.filter(function(v){ return /natural|neural|premium|enhanced|siri|google/i.test(v.name); })[0]
+          || voices.filter(function(v){ return /samantha|aaron|mark|daniel/i.test(v.name); })[0] || voices[0];
         u.rate = speed || 1;
         u.onend = finish;
         u.onerror = function(){ if(mySeq === speakSeq) addNotice('Audio unavailable. Tap Type to view the conversation.'); finish(); };
@@ -2332,27 +2334,30 @@
     }, 16000);
   }
 
+  /* After the cloned voice fails once, skip it for two minutes: no dead air and one voice per reply. Then try it again. */
+  var cloneDownUntil = 0;
   function handleLiveInput(text, audioBlob, audioMimeType) {
     stopSpeaking();
     stopWavPlayback();
     if (liveAbort) { try { liveAbort.abort(); } catch (e) {} liveAbort = null; }
     renderChips(null);
     var mySeq = ++speakSeq, receivedAudio = false, audioIndexes = {};
+    /* Words arrive in about a second. If their voice does not follow, finish the turn without it. */
+    var VOICE_WAIT_MS = 6000, recovered = false, finishTurn = null;
+    var useClone = Boolean(speakOn) && Date.now() >= cloneDownUntil;
     function recoverTurn() {
-      if (mySeq !== speakSeq) return;
+      if (mySeq !== speakSeq || recovered) return;
+      recovered = true;
       clearTimeout(deadline);
-      wavStreamOpen = false;
-      if (fullReply && receivedAudio) {
-        if (liveAbort) liveAbort.abort();
-        liveAbort = null;
-        vadBusy = false;
-        continueVoice(mySeq);
-        return;
+      if (liveAbort) { try { liveAbort.abort(); } catch (e) {} liveAbort = null; }
+      if (fullReply && finishTurn) {
+        if (useClone && Object.keys(sentencesByIdx).some(function (k) { return !audioIndexes[k]; })) cloneDownUntil = Date.now() + 120000;
+        setCaption(fullReply); finishTurn(); return;
       }
+      wavStreamOpen = false;
       vadBusy = false;
       stopSpeaking();
       setStageStatus('idle');
-      if (fullReply) { setCaption(fullReply); sayMissing(fullReply,speakSeq); return; }
       if (bubble && bubble.parentNode) bubble.parentNode.remove();
       var answer = lang === 'es'
         ? 'No alcancé a escucharte bien — repítelo una vez más o toca Escribir para enviarme un mensaje.'
@@ -2395,7 +2400,7 @@
       sessionId: liveSessionId,
       persona: PERSONA.id,
       message: text || '',
-      wantAudio: Boolean(speakOn),
+      wantAudio: useClone,
       stream: true,
       history: text ? liveHistory.slice(0, -1) : liveHistory,
       visitor: {
@@ -2454,8 +2459,11 @@
               try {
                 var p = JSON.parse(dataLines.join('\n'));
                 if (evType === 'message' && p.type) evType = p.type;
-                clearTimeout(deadline);
-                deadline = setTimeout(recoverTurn,15000);
+                /* A keep-alive ping is not progress. Counting it kept the call on hold for minutes. */
+                if (evType !== 'ping') {
+                  clearTimeout(deadline);
+                  deadline = setTimeout(recoverTurn, fullReply || evType === 'sentence' ? VOICE_WAIT_MS : 15000);
+                }
                 if (evType === 'transcript' && p.text) {
                   if (STOP_RE.test(p.text) || STOP_ES_RE.test(p.text)) {
                     if (userBubble) userBubble.textContent = p.text;
@@ -2518,11 +2526,12 @@
         }
         scrollDown();
       });
-    }).then(function () {
+    }).then(finishTurn = function () {
+      if (mySeq !== speakSeq || (recovered && !fullReply)) return;
+      recovered = true;
       clearTimeout(deadline);
-      if (mySeq !== speakSeq) return;
       markStreamClosed(mySeq);
-      if (!fullReply && !receivedAudio && (!lastMeta.action || lastMeta.action === 'none')) { recoverTurn(); return; }
+      if (!fullReply && !receivedAudio && (!lastMeta.action || lastMeta.action === 'none')) { recovered = false; recoverTurn(); return; }
       vadBusy = false;
       if (fullReply && !receivedAudio) sayMissing(fullReply,mySeq);
       else if (receivedAudio && Object.keys(audioIndexes).some(function(k){return k !== 'undefined';})) {

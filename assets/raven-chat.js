@@ -22,9 +22,10 @@
 
   var ASSET_V = '?v=20261227o';
 
-  /* Dedicated rep (20261227o): randomly assign Max or Alex once, then lock that
-     exact rep for the visitor's entire journey (localStorage). Never rotate mid-conversation
-     or on a later visit from the same browser. ?persona=max|alex forces one (for checks). */
+  /* Website rep is Alex (20270101b): Max's uncached clone synthesis takes 20-48s and
+     fails QC, Alex's clone answers in 3-4s. Force Alex for every visitor, including
+     browsers locked to Max earlier, so the name, greeting, clips and sidecar persona
+     all say Alex and Alex's voice is never presented as Max. */
   var SS_PERSONA = 'rcOmniPersona_v4h';
   var LS_PERSONA_LOCK = 'rcOmniPersonaLock_v1';
   var LS_PERSONA_ROT = 'rcOmniPersonaRot_v4h';
@@ -33,38 +34,9 @@
     alex: { id: 'alex', name: 'Alex', greeting: 'Alex with Raven Advance here. How much could you use?' }
   };
   function pickPersona() {
-    var forced = null;
-    try { forced = (new URLSearchParams(location.search).get('persona') || '').toLowerCase(); } catch (e) {}
-    if (forced === 'max' || forced === 'alex') {
-      try { sessionStorage.setItem(SS_PERSONA, forced); } catch (e) {}
-      return forced;
-    }
-    try {
-      var locked = localStorage.getItem(LS_PERSONA_LOCK);
-      if (locked === 'max' || locked === 'alex') {
-        try { sessionStorage.setItem(SS_PERSONA, locked); } catch (e) {}
-        return locked;
-      }
-    } catch (e) {}
-    try {
-      var saved = sessionStorage.getItem(SS_PERSONA);
-      if (saved === 'max' || saved === 'alex') {
-        try { localStorage.setItem(LS_PERSONA_LOCK, saved); } catch (e) {}
-        return saved;
-      }
-    } catch (e) {}
-    var next = 'max';
-    try {
-      var buf = new Uint32Array(1);
-      if (window.crypto && crypto.getRandomValues) crypto.getRandomValues(buf);
-      else buf[0] = Math.floor(Math.random() * 2);
-      next = (buf[0] % 2 === 0) ? 'max' : 'alex';
-    } catch (e) {
-      next = Math.random() < 0.5 ? 'max' : 'alex';
-    }
-    try { localStorage.setItem(LS_PERSONA_LOCK, next); } catch (e) {}
-    try { sessionStorage.setItem(SS_PERSONA, next); } catch (e) {}
-    return next;
+    try { localStorage.setItem(LS_PERSONA_LOCK, 'alex'); } catch (e) {}
+    try { sessionStorage.setItem(SS_PERSONA, 'alex'); } catch (e) {}
+    return 'alex';
   }
   var PERSONA = PERSONAS[pickPersona()];
   var PERSONA_NAME = PERSONA.name;
@@ -1511,7 +1483,7 @@
     if (caption) setCaption(caption);
   }
 
-  var voiceEpoch = 0, micPending = false, localSpeech = null, alternateAudio = null, audioWatch, afterVoice = null;
+  var voiceEpoch = 0, micPending = false, alternateAudio = null, audioWatch, afterVoice = null;
   function continueVoice(seq) {
     if (seq !== speakSeq || vadBusy || wavPlaying || wavQueue.length || isSpeakingNow) return;
     if (afterVoice) { var next = afterVoice; afterVoice = null; next(); return; }
@@ -1524,7 +1496,6 @@
     clearTimeout(audioWatch);
     afterVoice = null;
     if (alternateAudio) { alternateAudio.onended = alternateAudio.onerror = null; alternateAudio.pause(); alternateAudio = null; }
-    if (localSpeech) { localSpeech.onend = localSpeech.onerror = null; localSpeech = null; try { window.speechSynthesis.cancel(); } catch(e){} }
     wavQueue = [];
     wavPlaying = false;
     wavDecoded = {};
@@ -1746,7 +1717,7 @@
     if (wavActiveCount === 0 && !wavQueue.length) maybeFinishPlayback(mySeq);
   }
 
-  /* Serial fallback (HTML audio element, then device voice) for chunks Web Audio cannot play */
+  /* Serial fallback (HTML audio element playing the same clone audio) for chunks Web Audio cannot play. No device voice, ever. */
   function pumpWavQueue(mySeq) {
     if (mySeq !== speakSeq || wavPlaying || wavActiveCount > 0) return;
     wavQueue.sort(function(a,b){ return a.index-b.index; });
@@ -1765,48 +1736,38 @@
       if (done || mySeq !== speakSeq) return;
       done = true;
       clearTimeout(audioWatch);
-      localSpeech = alternateAudio = wavSource = null;
+      alternateAudio = wavSource = null;
       wavPlaying = false;
       if (wavQueue.length) { pumpWavQueue(mySeq); return; }
       if (Object.keys(wavDecoded).length) { scheduleDecoded(mySeq); return; }
       maybeFinishPlayback(mySeq);
     }
-    function deviceVoice() {
+    function cloneAudioFailed() {
+      /* Clone only: never fall back to the device voice. Show the reply as text
+         and reopen the mic so the conversation keeps moving. */
       if (done || usingBackup || mySeq !== speakSeq) return;
       usingBackup = true;
       clearTimeout(audioWatch);
       if (alternateAudio) { alternateAudio.onerror = null; alternateAudio.pause(); alternateAudio = null; }
-      try {
-        if (!next.text || !window.speechSynthesis) throw Error();
-        var u = localSpeech = new SpeechSynthesisUtterance(next.text);
-        u.lang = lang === 'es' ? 'es-US' : 'en-US';
-        var voices = speechSynthesis.getVoices().filter(function(v){return v.localService && v.lang.slice(0,2) === u.lang.slice(0,2);});
-        /* The first installed voice is often the most robotic one. Prefer a natural one when the device has it. */
-        if (voices.length) u.voice = voices.filter(function(v){ return /natural|neural|premium|enhanced|siri|google/i.test(v.name); })[0]
-          || voices.filter(function(v){ return /samantha|aaron|mark|daniel/i.test(v.name); })[0] || voices[0];
-        u.rate = speed || 1;
-        u.onend = finish;
-        u.onerror = function(){ if(mySeq === speakSeq) addNotice('Audio unavailable. Tap Type to view the conversation.'); finish(); };
-        setHandsFreeStatus('Device voice',next.text);
-        audioWatch = setTimeout(function(){ if (localSpeech === u) { u.onerror = u.onend = null; speechSynthesis.cancel(); finish(); } },Math.max(8000,next.text.length*130));
-        speechSynthesis.speak(u);
-      } catch(e) { finish(); }
+      if (next.text) setCaption(next.text);
+      setHandsFreeStatus('Text reply', next.text || 'Voice unavailable — the reply is on screen.');
+      finish();
     }
-    if (!next.audioBase64 && !next.buffer) { deviceVoice(); return; }
+    if (!next.audioBase64 && !next.buffer) { cloneAudioFailed(); return; }
     function htmlAudio() {
       if (done || usingBackup || mySeq !== speakSeq || alternateAudio) return;
-      if (!next.audioBase64) { deviceVoice(); return; }
+      if (!next.audioBase64) { cloneAudioFailed(); return; }
       try {
         var a = alternateAudio = ensureLiveAudioEl();
         a.muted = false;
-        a.onended = finish; a.onerror = deviceVoice;
+        a.onended = finish; a.onerror = cloneAudioFailed;
         a.onplaying = function(){ clearTimeout(audioWatch); };
         a.src = 'data:' + (next.mimeType || 'audio/wav') + ';base64,' + next.audioBase64;
         clearTimeout(audioWatch);
-        audioWatch = setTimeout(deviceVoice, 4500);
+        audioWatch = setTimeout(cloneAudioFailed, 4500);
         var pr = a.play();
-        if (pr && pr.catch) pr.catch(deviceVoice);
-      } catch(e){ deviceVoice(); }
+        if (pr && pr.catch) pr.catch(cloneAudioFailed);
+      } catch(e){ cloneAudioFailed(); }
     }
     try {
       var ctx = ensureAudioContext();
@@ -1831,10 +1792,11 @@
   }
   function sayMissing(text,seq) {
     if (!text || !handsFreeActive || !speakOn || seq !== speakSeq) return;
-    /* Last resort only: the sidecar returned no cloned-voice audio for this text */
-    wavQueue.push({index:100000 + wavQueue.length, text:text});
-    if (wavActiveCount > 0) return;
-    pumpWavQueue(seq);
+    /* No cloned-voice audio for this text: show it, never speak it in a device
+       voice, and reopen the mic gate so the visitor can answer. */
+    setCaption(text);
+    setHandsFreeStatus('Text reply', text);
+    continueVoice(seq);
   }
   function enqueueWavBase64(b64, index, mimeType, mySeq, text) {
     if (!b64 || !speakOn || mySeq !== speakSeq) return;
@@ -2109,7 +2071,7 @@
     listening = false;
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       /* Never fall back to browser speech-to-text: that turns the call into a text chat. */
-      setCallState('listening');
+      setCallState('connecting');
       setHandsFreeStatus('Mic unavailable', 'Microphone unavailable. Tap to try again, or use Show transcript.');
       return;
     }
@@ -2121,7 +2083,7 @@
       if (!ok) {
         /* PCM capture failed. Stay in the live call and ask for another tap.
            Do not start webkitSpeechRecognition, which only writes text into the chat. */
-        setCallState('listening');
+        setCallState('connecting');
         setHandsFreeStatus('Tap to retry', 'Tap the microphone to start the live call.');
         return;
       }
@@ -2129,6 +2091,7 @@
       vadBargeFrames = 0;
       pcmGateOpen = true;
       setStageStatus(isSpeakingNow ? 'speaking' : 'listening');
+      setCallState(callMicMuted ? 'muted' : 'listening');
       setHandsFreeStatus('Listening', 'Mic is on — go ahead, I can hear you.');
     };
     if (micStreamLive()) {
@@ -2257,8 +2220,18 @@
     });
 
     callInterruptBtn.addEventListener('click', function () {
-      ensureAudioContext();
+      /* Inside the tap, synchronously: resume audio and request the mic so
+         iOS Safari treats both as user-initiated. */
+      var tapCtx = ensureAudioContext();
+      if (tapCtx && tapCtx.state === 'suspended') { try { tapCtx.resume(); } catch (e) {} }
       unlockIosAudio();
+      if (handsFreeActive && !micStreamLive() && !micPending) {
+        try { acquirePersistentMic().catch(function () {
+      if (!handsFreeActive) return;
+      setCallState('connecting');
+      setHandsFreeStatus('Mic unavailable', 'Microphone is blocked. Allow mic access for this site, then tap Tap to speak.');
+    }); } catch (e) {}
+      }
       sendVisitBeacon('tap_to_speak', {});
       callMicMuted = false;
       if (callMuteBtn) { callMuteBtn.textContent = 'Mute'; callMuteBtn.setAttribute('aria-pressed', 'false'); }
@@ -2340,7 +2313,11 @@
     if (callMuteBtn) { callMuteBtn.textContent = 'Mute'; callMuteBtn.setAttribute('aria-pressed', 'false'); }
     handsFreeActive = true;
     showCallScreen();
-    try { acquirePersistentMic().catch(function () {}); } catch (e) {}
+    try { acquirePersistentMic().catch(function () {
+      if (!handsFreeActive) return;
+      setCallState('connecting');
+      setHandsFreeStatus('Mic unavailable', 'Microphone is blocked. Allow mic access for this site, then tap Tap to speak.');
+    }); } catch (e) {}
     voiceMode = true;
     speakOn = true;
     try { sessionStorage.setItem('raven_voice_active', '1'); } catch (e) {}
@@ -2455,24 +2432,25 @@
     }, 16000);
   }
 
-  /* After the cloned voice fails once, skip it for two minutes: no dead air and one voice per reply. Then try it again. */
-  var cloneDownUntil = 0;
   function handleLiveInput(text, audioBlob, audioMimeType) {
     stopSpeaking();
     stopWavPlayback();
     if (liveAbort) { try { liveAbort.abort(); } catch (e) {} liveAbort = null; }
     renderChips(null);
     var mySeq = ++speakSeq, receivedAudio = false, audioIndexes = {};
-    /* Words arrive in about a second. If their voice does not follow, finish the turn without it. */
-    var VOICE_WAIT_MS = 6000, recovered = false, finishTurn = null;
-    var useClone = Boolean(speakOn) && Date.now() >= cloneDownUntil;
+    /* Clone synthesis can take well over 6s. Wait at least 25s for the voice,
+       and let sidecar keep-alive pings extend the wait (hard cap 90s per turn)
+       instead of aborting into a fallback. No clone skip: every turn tries
+       the clone again. */
+    var VOICE_WAIT_MS = 25000, recovered = false, finishTurn = null;
+    var turnStartedAt = Date.now();
+    var useClone = Boolean(speakOn);
     function recoverTurn() {
       if (mySeq !== speakSeq || recovered) return;
       recovered = true;
       clearTimeout(deadline);
       if (liveAbort) { try { liveAbort.abort(); } catch (e) {} liveAbort = null; }
       if (fullReply && finishTurn) {
-        if (useClone && Object.keys(sentencesByIdx).some(function (k) { return !audioIndexes[k]; })) cloneDownUntil = Date.now() + 120000;
         setCaption(fullReply); finishTurn(); return;
       }
       wavStreamOpen = false;
@@ -2488,7 +2466,7 @@
       liveHistory.push({role:'assistant',content:answer});
       if (salesFacts.amount && salesFacts.use) suggestNext(answer,{});
     }
-    var deadline = setTimeout(recoverTurn, audioBlob ? 18000 : 9500);
+    var deadline = setTimeout(recoverTurn, audioBlob ? 45000 : 30000);
     try {
     vadBusy = true;
     pcmGateOpen = false;
@@ -2580,11 +2558,13 @@
               try {
                 var p = JSON.parse(dataLines.join('\n'));
                 if (evType === 'message' && p.type) evType = p.type;
-                /* A keep-alive ping is not progress. Counting it kept the call on hold for minutes. */
-                if (evType !== 'ping') {
-                  clearTimeout(deadline);
-                  deadline = setTimeout(recoverTurn, fullReply || evType === 'sentence' ? VOICE_WAIT_MS : 15000);
-                }
+                /* Ping-aware wait: a keep-alive ping means the clone is still
+                   working, so extend the deadline instead of aborting. The
+                   90s hard cap keeps a wedged turn from hanging forever. */
+                clearTimeout(deadline);
+                var waitMs = fullReply || evType === 'sentence' || evType === 'ping' ? VOICE_WAIT_MS : 30000;
+                var capMs = Math.max(1000, turnStartedAt + 90000 - Date.now());
+                deadline = setTimeout(recoverTurn, Math.min(waitMs, capMs));
                 if (evType === 'transcript' && p.text) {
                   if (STOP_RE.test(p.text) || STOP_ES_RE.test(p.text)) {
                     if (userBubble) userBubble.textContent = p.text;
@@ -2960,7 +2940,11 @@
         handsFreeActive = true;
         primeCapture();
         /* Grab the mic now, inside the tap, and keep it open across turns */
-        try { acquirePersistentMic().catch(function () {}); } catch (e) {}
+        try { acquirePersistentMic().catch(function () {
+      if (!handsFreeActive) return;
+      setCallState('connecting');
+      setHandsFreeStatus('Mic unavailable', 'Microphone is blocked. Allow mic access for this site, then tap Tap to speak.');
+    }); } catch (e) {}
       }
     }
     if (mode === 'type' && handsFreeActive) goQuietMode();
@@ -3154,7 +3138,7 @@
   function t(k) { return (T[lang] && T[lang][k]) || T.en[k]; }
 
   var ES_STEPS = {
-    amount: 'Hola, soy Omni, el asistente aquí. ¿Cuánto capital necesitas?',
+    amount: 'Hola, soy Alex, el asistente aquí. ¿Cuánto capital necesitas?',
     biz: 'Entendido. ¿Qué tipo de negocio tienes?',
     time: '¿Cuánto tiempo lleva operando el negocio?',
     rev: '¿Cuál es tu ingreso mensual promedio? Un aproximado está bien.',
@@ -3171,7 +3155,7 @@
     rev: ['Menos de $10k', '$10k–$25k', '$25k–$50k', '$50k–$100k', '$100k+'],
     use: ['Capital de trabajo', 'Equipo', 'Nómina / inventario', 'Expansión', 'Bienes raíces comerciales', 'Otro']
   };
-  var ES_GREETING = 'Hola, soy Omni, el asistente aquí. ¿Cuánto capital necesitas?';
+  var ES_GREETING = 'Hola, soy Alex, el asistente aquí. ¿Cuánto capital necesitas?';
 
   function stepChips(step) {
     if (!step) return null;
